@@ -10,7 +10,7 @@ buildscript {
             classpath("org.apache.httpcomponents.core5:httpcore5:5.4.4") {
                 because 'Security issues'
             }
-            classpath("org.apache.httpcomponents.core5:httpcore5-h2:5.4.4") {
+            classpath("org.apache.httpcomponents.core5:httpcore5-h2:5.5") {
                 because 'Security issues'
             }
         }
