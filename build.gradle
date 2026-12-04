@@ -45,10 +45,6 @@ ext {
     grpcProtobufVersion = '4.36.2'
 
     jsonAssertVersion = '0.8.0'
-
-    // Security: override the Jackson versions from the Spring Boot BOM.
-    // Remove once springBootVersion manages these (or newer) versions.
-    jacksonBomVersion = '3.3.0'
 }
 
 // Split projects into buildable: examples and libraries. 
@@ -86,7 +82,6 @@ configure(exampleProjects()) {
     dependencies {
         // Use Spring Boot BOM for dependency management
         implementation platform("org.springframework.boot:spring-boot-dependencies:${springBootVersion}")
-        implementation platform("tools.jackson:jackson-bom:${jacksonBomVersion}")
         implementation platform("com.google.protobuf:protobuf-bom:${grpcProtobufVersion}")
     }
 }
@@ -104,7 +99,6 @@ configure(libraryProjects()) {
         // Use api(platform(...)) to enforce Spring Boot BOM versions for all dependency configurations
         // This ensures both api and implementation dependencies get pinned versions
         api(platform("org.springframework.boot:spring-boot-dependencies:${springBootVersion}"))
-        api(platform("tools.jackson:jackson-bom:${jacksonBomVersion}"))
         api(platform("io.grpc:grpc-bom:${grpcVersion}"))
         // protobuf 4.x, also used by protoc in the gRPC modules
         api(platform("com.google.protobuf:protobuf-bom:${grpcProtobufVersion}"))
@@ -132,6 +126,7 @@ configure(jvmProjects()) {
         components.all(GrpcAlignmentRule)
         components.all(ProtobufAlignmentRule)
         components.all(JunitAlignmentRule)
+        components.all(JacksonAlignmentRule)
 
         // JUnit Jupiter API and TestEngine implementation - versions managed by BOM
         testImplementation("org.junit.jupiter:junit-jupiter")
@@ -315,6 +310,18 @@ abstract class ProtobufAlignmentRule implements ComponentMetadataRule {
         ctx.details.with {
             if (id.group.startsWith("com.google.protobuf")) {
                 belongsTo("com.google.protobuf:protobuf-virtual-platform:${id.version}")
+            }
+        }
+    }
+}
+
+// Keep tools.jackson artifacts on one version, e.g. when a dependency (jackson-tools-syntax-highlight)
+// requests a newer jackson-core than the jackson-databind managed by the Spring Boot BOM.
+abstract class JacksonAlignmentRule implements ComponentMetadataRule {
+    void execute(ComponentMetadataContext ctx) {
+        ctx.details.with {
+            if (id.group.startsWith("tools.jackson.")) {
+                belongsTo("tools.jackson:jackson-virtual-platform:${id.version}")
             }
         }
     }
