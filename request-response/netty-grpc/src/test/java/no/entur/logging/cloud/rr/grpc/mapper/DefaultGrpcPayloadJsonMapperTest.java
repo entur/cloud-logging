@@ -88,10 +88,11 @@ public class DefaultGrpcPayloadJsonMapperTest {
     }
 
     @Test
-    public void doesNotUseSlf4jOrLogback() throws IOException {
+    public void doesNotUseSlf4jLogbackOrDevOpsLogger() throws IOException {
         for (Field field : DefaultGrpcPayloadJsonMapper.class.getDeclaredFields()) {
             assertThat(field.getType().getName()).doesNotContain("slf4j");
             assertThat(field.getType().getName()).doesNotContain("logback");
+            assertThat(field.getType().getName()).doesNotContain("DevOpsLogger");
         }
 
         // no reference to the logger factory (or any other logging class) anywhere in the class, including method bodies
@@ -100,6 +101,8 @@ public class DefaultGrpcPayloadJsonMapperTest {
             String bytecode = new String(in.readAllBytes(), StandardCharsets.ISO_8859_1);
             assertThat(bytecode).doesNotContain("org/slf4j");
             assertThat(bytecode).doesNotContain("ch/qos/logback");
+            assertThat(bytecode).doesNotContain("DevOpsLogger");
+            assertThat(bytecode).doesNotContain("no/entur/logging/cloud/api");
         }
     }
 }
