@@ -13,5 +13,6 @@ dependencies {
 
     testImplementation project(':request-response:logbook-spring-boot-autoconfigure-test')
     testImplementation("org.zalando:logbook-test:${logbookVersion}")
+    testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation project(':test:test-logback-junit')
 }

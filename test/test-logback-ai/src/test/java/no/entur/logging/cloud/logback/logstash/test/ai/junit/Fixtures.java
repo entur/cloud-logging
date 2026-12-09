@@ -1,6 +1,7 @@
 package no.entur.logging.cloud.logback.logstash.test.ai.junit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.lang.annotation.ElementType;
@@ -122,9 +123,18 @@ public class Fixtures {
         @Test
         public void unexpectedResponse() {
             var context = ((ch.qos.logback.classic.Logger) logger).getLoggerContext();
-            var appender = (LoggingScopeAsyncAppender) context.getLogger(Logger.ROOT_LOGGER_NAME).iteratorForAppenders().next();
+            var appenders = context.getLogger(Logger.ROOT_LOGGER_NAME).iteratorForAppenders();
+            LoggingScopeAsyncAppender appender = null;
+            while (appender == null && appenders.hasNext()) {
+                if (appenders.next() instanceof LoggingScopeAsyncAppender scoped) {
+                    appender = scoped;
+                }
+            }
+            assertNotNull(appender, "no LoggingScopeAsyncAppender on the root logger");
             var scope = new DefaultLoggingScope(event -> true, event -> false, LoggingScopeFlushMode.LAZY, appender);
-            LoggingScopeProvider provider = () -> scope;
+            // as a request scope: for the events of this thread only
+            Thread thread = Thread.currentThread();
+            LoggingScopeProvider provider = () -> Thread.currentThread() == thread ? scope : null;
             appender.addScopeProvider(provider);
             try {
                 logger.warn("warning inside successful request");

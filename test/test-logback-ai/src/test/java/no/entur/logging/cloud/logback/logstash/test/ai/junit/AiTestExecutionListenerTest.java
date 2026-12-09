@@ -35,14 +35,14 @@ import no.entur.logging.cloud.logback.logstash.test.ai.full.FullEventIdConverter
 
 public class AiTestExecutionListenerTest {
 
-    private static AiFileAppender fileAppender(LoggerContext context, Path file, boolean skipEmptyTests) {
+    private static AiFileAppender fileAppender(LoggerContext context, Path file, boolean skipEmptyTests, String pattern) {
         AiFileAppender appender = new AiFileAppender();
         appender.setContext(context);
         appender.setFile(file.toString());
         appender.setSkipEmptyTests(skipEmptyTests);
         PatternLayoutEncoder encoder = new PatternLayoutEncoder();
         encoder.setContext(context);
-        encoder.setPattern(skipEmptyTests ? "%level%aiTest %msg%n" : "%level%aiTest%fEventId %msg%n");
+        encoder.setPattern(pattern);
         encoder.start();
         appender.setEncoder(encoder);
         appender.start();
@@ -58,13 +58,14 @@ public class AiTestExecutionListenerTest {
 
         DeduplicatingAppender dedup = new DeduplicatingAppender();
         dedup.setContext(context);
-        dedup.addAppender(fileAppender(context, Path.of(file + ".compact"), true));
+        dedup.addAppender(fileAppender(context, Path.of(file + ".compact"), true, "%level%aiTest %msg%n"));
         dedup.start();
 
         FanOutAppender fanOut = new FanOutAppender();
         fanOut.setContext(context);
         fanOut.addAppender(dedup);
-        fanOut.addAppender(fileAppender(context, Path.of(file + ".full"), false));
+        // with the #id of each event, as the summary refers to it
+        fanOut.addAppender(fileAppender(context, Path.of(file + ".full"), false, "%level%aiTest%fEventId %msg%n"));
         fanOut.start();
 
         AiCompositeConsoleAsyncAppenderLogging async = new AiCompositeConsoleAsyncAppenderLogging();
@@ -419,6 +420,18 @@ public class AiTestExecutionListenerTest {
                 + "  at [^\n]*\n"
                 + "  WARN/ERROR logged during the set-up of the test class: only 1 event which test classes that passed also logged during their set-up(\n|$)");
         assertThat(text).doesNotContain("Using a deprecated filter");
+        // an event with its #id is in the summary
+        assertThat(text).contains("If an event was written, search .full for its #id.");
+    }
+
+    @Test
+    public void noteOnIdsOnlyIfAnIdIsInTheSummary(@TempDir Path directory) throws Exception {
+        // the failed test's only event is left out, as the class which passed logged it too
+        String text = String.join("\n", summaryOf(directory, Fixtures.NoisySetUpFixture.class, Fixtures.OnlyNoisySetUpFailingFixture.class));
+
+        assertThat(text).contains("only 1 event which test classes that passed also logged");
+        assertThat(text).doesNotContainMatch("#[0-9a-f]{12}");
+        assertThat(text).doesNotContain("search .full for its #id");
     }
 
     @Test

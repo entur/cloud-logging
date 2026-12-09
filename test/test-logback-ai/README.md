@@ -149,8 +149,9 @@ console). Arguments go to Maven/Gradle, for example `scripts/test-ai -Dtest=FooT
   each failed test with its exception and the WARN/ERROR events logged during it (often the cause). With many failed tests, the events
   which they have in common come first, numbered, and tests which failed the same way have one entry.
 - `<logs>/test.<pid>.compact` has one event per line (INFO and above, short stack traces), `<logs>/test.<pid>.full` everything (DEBUG,
-  whole stack traces and bodies). Search them with `grep -n` instead of reading them. For a summary event, `grep -n '#id' <logs>/*.full`
-  shows the whole event if it was written. WARN/ERROR events are observed before on-demand filtering, so a summary ID need not have a match.
+  whole stack traces and bodies). Search them with `grep -n` instead of reading them; `grep -n '#id' <logs>/*.full` prints the whole
+  event of an `#id` from the compact file or the summary. The summary's WARN/ERROR events are observed before on-demand filtering, so
+  the `#id` of one which was not written has no match.
 ````
 
 **3. The permission rule** (Claude Code), in `.claude/settings.json`:

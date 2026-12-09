@@ -472,10 +472,10 @@ public class AiTestExecutionListener implements TestExecutionListener {
                 break;
             }
         }
-        if (failures.stream().anyMatch(failure -> !failure.events.isEmpty())) {
-            block.append("WARN/ERROR events are observed before on-demand filtering. If an event was written, search .full for its #id.\n");
-        }
-        Map<String, Integer> shared = describeSharedEvents(block, totals);
+        // the entries first: the note on #ids is only written if an event, with its #id, is in them
+        StringBuilder entries = new StringBuilder();
+        Map<String, Integer> shared = describeSharedEvents(entries, totals);
+        boolean eventIds = !shared.isEmpty();
 
         // tests which failed the same way are one failure, with one entry
         Map<Object, List<Failure>> byKey = new LinkedHashMap<>();
@@ -485,50 +485,60 @@ public class AiTestExecutionListener implements TestExecutionListener {
         List<List<Failure>> sameFailures = new ArrayList<>(byKey.values());
         int detailed = Math.min(MAX_DETAILED, sameFailures.size());
         for (List<Failure> same : sameFailures.subList(0, detailed)) {
-            describe(block, same, shared, totals);
+            eventIds |= describe(entries, same, shared, totals);
         }
-        if (detailed == sameFailures.size()) {
-            return;
-        }
-        List<List<Failure>> others = sameFailures.subList(detailed, sameFailures.size());
-        block.append("Other failed tests (").append(others.stream().mapToInt(List::size).sum()).append("), one line per failure:\n");
-        for (int i = 0; i < others.size(); i++) {
-            if (i == MAX_LISTED) {
-                List<List<Failure>> left = others.subList(i, others.size());
-                block.append("  ... and ").append(left.size()).append(" more failures, of ").append(left.stream().mapToInt(List::size).sum())
-                        .append(" tests\n");
-                break;
+        if (detailed < sameFailures.size()) {
+            List<List<Failure>> others = sameFailures.subList(detailed, sameFailures.size());
+            entries.append("Other failed tests (").append(others.stream().mapToInt(List::size).sum()).append("), one line per failure:\n");
+            for (int i = 0; i < others.size(); i++) {
+                if (i == MAX_LISTED) {
+                    List<List<Failure>> left = others.subList(i, others.size());
+                    entries.append("  ... and ").append(left.size()).append(" more failures, of ").append(left.stream().mapToInt(List::size).sum())
+                            .append(" tests\n");
+                    break;
+                }
+                List<Failure> same = others.get(i);
+                entries.append("  ").append(same.get(0).listed);
+                if (same.size() > 1) {
+                    entries.append(", and the same in ").append(others(same, false));
+                }
+                entries.append('\n');
             }
-            List<Failure> same = others.get(i);
-            block.append("  ").append(same.get(0).listed);
-            if (same.size() > 1) {
-                block.append(", and the same in ").append(others(same, false));
-            }
-            block.append('\n');
         }
+        if (eventIds) {
+            block.append("WARN/ERROR events are observed before on-demand filtering. If an event was written, search .full for its #id.\n");
+        }
+        block.append(entries);
     }
 
-    /** The entry of a failure: its first test, with the others which failed the same way named. */
-    private static void describe(StringBuilder block, List<Failure> same, Map<String, Integer> shared, Totals totals) {
+    /**
+     * The entry of a failure: its first test, with the others which failed the same way named.
+     *
+     * @return true if an event, with its #id, is in the entry
+     */
+    private static boolean describe(StringBuilder block, List<Failure> same, Map<String, Integer> shared, Totals totals) {
         Failure failure = same.get(0);
         block.append(failure.title).append('\n');
         for (String line : failure.exception) {
             block.append("  ").append(line).append('\n');
         }
-        describeEvents(block, failure, shared, totals);
+        boolean eventIds = describeEvents(block, failure, shared, totals);
         if (same.size() > 1) {
             block.append("  the same failure in ").append(others(same, true)).append('\n');
         }
         for (String command : failure.commands) {
             block.append("  ").append(command).append('\n');
         }
+        return eventIds;
     }
 
     /**
      * The events of the entry: those of a shared kind by number and id, the others in full. Events of the set-up of the test's class
      * which a test class that passed also logged during its set-up are left out, and counted.
+     *
+     * @return true if an event, with its #id, is in the entry
      */
-    private static void describeEvents(StringBuilder block, Failure failure, Map<String, Integer> shared, Totals totals) {
+    private static boolean describeEvents(StringBuilder block, Failure failure, Map<String, Integer> shared, Totals totals) {
         List<String> references = new ArrayList<>();
         List<String> lines = new ArrayList<>();
         int alsoPassed = 0;
@@ -551,7 +561,7 @@ public class AiTestExecutionListener implements TestExecutionListener {
             if (alsoPassed > 0) {
                 block.append("  ").append(failure.eventsHeading).append(": only ").append(passedNote).append('\n');
             }
-            return;
+            return false;
         }
         block.append("  ").append(failure.eventsHeading);
         if (otherThreads) {
@@ -574,6 +584,7 @@ public class AiTestExecutionListener implements TestExecutionListener {
         if (alsoPassed > 0) {
             block.append("    ... and ").append(passedNote).append('\n');
         }
+        return !references.isEmpty() || !lines.isEmpty();
     }
 
     /**
