@@ -1,0 +1,17 @@
+
+dependencies {
+    // the AI-mode appenders, converters and the JUnit listener which writes the summary
+    api project(':test:test-logback-ai')
+    // logback-test.xml, which includes logback/logback-ai.xml from this artifact, and the JSON encoder
+    api project(':gcp:spring-boot-autoconfigure-gcp-test')
+
+    api("org.springframework.boot:spring-boot-autoconfigure")
+
+    // request-response logging: each is configured only if the project's tests use it
+    compileOnly project(':request-response:logbook-spring-boot-autoconfigure-test')
+    compileOnly project(':gcp:request-response-spring-boot-starter-gcp-grpc-spring-test')
+
+    testImplementation project(':request-response:logbook-spring-boot-autoconfigure-test')
+    testImplementation("org.zalando:logbook-test:${logbookVersion}")
+    testImplementation project(':test:test-logback-junit')
+}

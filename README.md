@@ -83,7 +83,8 @@ See also [troubleshooting](guides/troubleShooting.md).
 
 ## AI agents: compact test logging
 When an AI agent runs the tests, `-Dentur.logging.ai.enabled=true` writes the test logging to a compact, grep-friendly file (plus a full file for drill-down, and a summary of the failed tests which points to their log lines) instead of the console, which saves the agent's context and tokens.
-See [AI mode](test/test-logback/AI-MODE.md) for the details and the [instructions to add to your AGENTS.md / CLAUDE.md](test/test-logback/README.md#paste-into-your-project-agentsmd--claudemd) (including the Gradle setup).
+This is opt-in: add `spring-boot-starter-gcp-ai-test` to the test classpath, see [adding it to a project](test/test-logback-ai/README.md#adding-it-to-a-project); without it the property changes nothing.
+See [AI mode](test/test-logback-ai/AI-MODE.md) for the details and the [instructions to add to your AGENTS.md / CLAUDE.md](test/test-logback-ai/README.md#paste-into-your-project-agentsmd--claudemd) (including the Gradle setup).
 To see the exact JSON the servers log instead, run the tests with `-Dentur.logging.style=machineReadableJson`, see [Console output as on the servers](test/test-logback/README.md#console-output-as-on-the-servers).
 
 # Roadmap
