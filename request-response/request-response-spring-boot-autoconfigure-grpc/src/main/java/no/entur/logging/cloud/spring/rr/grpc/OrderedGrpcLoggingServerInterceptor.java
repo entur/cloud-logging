@@ -27,9 +27,9 @@ public class OrderedGrpcLoggingServerInterceptor extends GrpcLoggingServerInterc
             GrpcMetadataJsonMapper metadataJsonMapper,
             GrpcPayloadJsonMapper payloadJsonMapper,
             boolean deferredBodyMapping,
-            boolean mapBodyOnAsyncAppenderThread,
+            boolean deferBodyMappingToEncoder,
             int order) {
-        super(sink, filters, metadataJsonMapper, payloadJsonMapper, deferredBodyMapping, mapBodyOnAsyncAppenderThread);
+        super(sink, filters, metadataJsonMapper, payloadJsonMapper, deferredBodyMapping, deferBodyMappingToEncoder);
         this.order = order;
     }
 

@@ -11,9 +11,9 @@
       "defaultValue": "no.entur.logging.cloud"
     },
     {
-      "name": "entur.logging.request-response.grpc.map-body-on-async-appender-thread",
+      "name": "entur.logging.request-response.grpc.defer-body-mapping-to-encoder",
       "type": "java.lang.Boolean",
-      "description": "Whether gRPC message bodies can be mapped to JSON on the async appender's thread. Only applies with on-demand logging enabled (entur.logging.grpc.ondemand.enabled). If false, a body is mapped before the log statement is handed over to the async appender, i.e. on the thread which flushes the on-demand logging scope.",
+      "description": "Whether mapping gRPC message bodies to JSON is left to the encoder, i.e. done when the log statement is encoded (normally on the async appender's worker thread). Only applies with on-demand logging enabled (entur.logging.grpc.ondemand.enabled). If false, a body is mapped as soon as the log statement is known to be written, i.e. on the thread which logs or flushes the on-demand logging scope.",
       "defaultValue": false
     }
   ]

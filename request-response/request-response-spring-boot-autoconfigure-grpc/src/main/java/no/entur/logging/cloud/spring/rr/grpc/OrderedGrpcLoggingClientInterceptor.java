@@ -14,8 +14,8 @@ public class OrderedGrpcLoggingClientInterceptor extends GrpcLoggingClientInterc
         this(sink, filters, metadataJsonMapper, payloadJsonMapper, false, false, order);
     }
 
-    public OrderedGrpcLoggingClientInterceptor(GrpcSink sink, GrpcClientLoggingFilters filters, GrpcMetadataJsonMapper metadataJsonMapper, GrpcPayloadJsonMapper payloadJsonMapper, boolean deferredBodyMapping, boolean mapBodyOnAsyncAppenderThread, int order) {
-        super(sink, filters, metadataJsonMapper, payloadJsonMapper, deferredBodyMapping, mapBodyOnAsyncAppenderThread);
+    public OrderedGrpcLoggingClientInterceptor(GrpcSink sink, GrpcClientLoggingFilters filters, GrpcMetadataJsonMapper metadataJsonMapper, GrpcPayloadJsonMapper payloadJsonMapper, boolean deferredBodyMapping, boolean deferBodyMappingToEncoder, int order) {
+        super(sink, filters, metadataJsonMapper, payloadJsonMapper, deferredBodyMapping, deferBodyMappingToEncoder);
         this.order = order;
     }
 

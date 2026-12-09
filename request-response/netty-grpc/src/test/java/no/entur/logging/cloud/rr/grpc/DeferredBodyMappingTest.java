@@ -48,7 +48,7 @@ public class DeferredBodyMappingTest {
 
 	private final JsonFormat.Printer printer = JsonPrinterFactory.createPrinter(false, TypeRegistryFactory.createDefaultTypeRegistry());
 
-	private static final String ASYNC_APPENDER_THREAD_NAME = "test-async-appender";
+	private static final String ENCODER_THREAD_NAME = "test-encoder";
 
 	private final AtomicInteger mapCount = new AtomicInteger();
 
@@ -125,7 +125,7 @@ public class DeferredBodyMappingTest {
 	}
 
 	@Test
-	public void markerPostProcessingMapsBeforeAsyncAppenderByDefault() throws Exception {
+	public void markerPostProcessingMapsBodyByDefault() throws Exception {
 		call(true);
 
 		GrpcRequest request = sink.requests.get(0);
@@ -139,19 +139,19 @@ public class DeferredBodyMappingTest {
 		assertThat(response.getPayload().isMapped()).isTrue();
 		assertThat(mappingThreads).containsExactly(Thread.currentThread(), Thread.currentThread());
 
-		// the async appender's thread only gets the mapped body
-		ExecutorService asyncAppender = newAsyncAppenderThread();
+		// the encoder only gets the mapped body
+		ExecutorService encoder = newEncoderThread();
 		try {
-			assertThat(asyncAppender.submit(request::getBody).get()).isEqualTo("{\"message\":\"Hello deferred\"}");
-			assertThat(asyncAppender.submit(response::getBody).get()).contains("\"message\":\"Hello\"");
+			assertThat(encoder.submit(request::getBody).get()).isEqualTo("{\"message\":\"Hello deferred\"}");
+			assertThat(encoder.submit(response::getBody).get()).contains("\"message\":\"Hello\"");
 		} finally {
-			asyncAppender.shutdown();
+			encoder.shutdown();
 		}
 		assertThat(mappingThreads).hasSize(2);
 	}
 
 	@Test
-	public void markerPostProcessingLeavesMappingToAsyncAppenderThreadWhenAllowed() throws Exception {
+	public void markerPostProcessingLeavesMappingToEncoderWhenDeferred() throws Exception {
 		call(true, true);
 
 		GrpcRequest request = sink.requests.get(0);
@@ -165,25 +165,25 @@ public class DeferredBodyMappingTest {
 		assertThat(response.getPayload().isMapped()).isFalse();
 		assertThat(mapCount.get()).isEqualTo(0);
 
-		// the async appender's thread maps the body when the log statement is written
-		ExecutorService asyncAppender = newAsyncAppenderThread();
+		// the encoder maps the body when the log statement is encoded
+		ExecutorService encoder = newEncoderThread();
 		try {
-			assertThat(asyncAppender.submit(request::getBody).get()).isEqualTo("{\"message\":\"Hello deferred\"}");
-			assertThat(asyncAppender.submit(response::getBody).get()).contains("\"message\":\"Hello\"");
+			assertThat(encoder.submit(request::getBody).get()).isEqualTo("{\"message\":\"Hello deferred\"}");
+			assertThat(encoder.submit(response::getBody).get()).contains("\"message\":\"Hello\"");
 		} finally {
-			asyncAppender.shutdown();
+			encoder.shutdown();
 		}
 		assertThat(request.getPayload().isMapped()).isTrue();
 		assertThat(response.getPayload().isMapped()).isTrue();
 		assertThat(mappingThreads).hasSize(2);
 		for (Thread thread : mappingThreads) {
-			assertThat(thread.getName()).isEqualTo(ASYNC_APPENDER_THREAD_NAME);
+			assertThat(thread.getName()).isEqualTo(ENCODER_THREAD_NAME);
 		}
 	}
 
 	@Test
 	public void markerMapsBodyWhenWrittenIfNotMappedBefore() throws Exception {
-		// no post-processing, i.e. as if the async appender's thread is the first to need the body
+		// no post-processing, i.e. as if the encoder is the first to need the body
 		call(true, true);
 
 		GrpcRequest request = sink.requests.get(0);
@@ -208,7 +208,7 @@ public class DeferredBodyMappingTest {
 	}
 
 	@Test
-	public void asyncAppenderThreadSettingDoesNotAffectEagerMapping() throws Exception {
+	public void deferToEncoderSettingDoesNotAffectEagerMapping() throws Exception {
 		call(false, true);
 
 		assertThat(mapCount.get()).isEqualTo(4);
@@ -220,23 +220,23 @@ public class DeferredBodyMappingTest {
 		}
 	}
 
-	private static ExecutorService newAsyncAppenderThread() {
-		return Executors.newSingleThreadExecutor(r -> new Thread(r, ASYNC_APPENDER_THREAD_NAME));
+	private static ExecutorService newEncoderThread() {
+		return Executors.newSingleThreadExecutor(r -> new Thread(r, ENCODER_THREAD_NAME));
 	}
 
 	private void call(boolean deferredBodyMapping) throws Exception {
 		call(deferredBodyMapping, false);
 	}
 
-	private void call(boolean deferredBodyMapping, boolean mapBodyOnAsyncAppenderThread) throws Exception {
-		call(deferredBodyMapping, mapBodyOnAsyncAppenderThread, new DefaultGrpcPayloadJsonMapper(printer, AbstractGrpcTest.DEFAULT_JSON_MESSAGE_SIZE, AbstractGrpcTest.DEFAULT_BINARY_MESSAGE_SIZE));
+	private void call(boolean deferredBodyMapping, boolean deferBodyMappingToEncoder) throws Exception {
+		call(deferredBodyMapping, deferBodyMappingToEncoder, new DefaultGrpcPayloadJsonMapper(printer, AbstractGrpcTest.DEFAULT_JSON_MESSAGE_SIZE, AbstractGrpcTest.DEFAULT_BINARY_MESSAGE_SIZE));
 	}
 
 	private void call(boolean deferredBodyMapping, GrpcPayloadJsonMapper delegate) throws Exception {
 		call(deferredBodyMapping, false, delegate);
 	}
 
-	private void call(boolean deferredBodyMapping, boolean mapBodyOnAsyncAppenderThread, GrpcPayloadJsonMapper delegate) throws Exception {
+	private void call(boolean deferredBodyMapping, boolean deferBodyMappingToEncoder, GrpcPayloadJsonMapper delegate) throws Exception {
 		GrpcPayloadJsonMapper payloadJsonMapper = new GrpcPayloadJsonMapper() {
 			@Override
 			public String map(MessageOrBuilder m, GrpcBodyFilter filter) throws InvalidProtocolBufferException {
@@ -258,7 +258,7 @@ public class DeferredBodyMappingTest {
 				.withSink(sink)
 				.withFilters(GrpcServerLoggingFilters.classic())
 				.withDeferredBodyMapping(deferredBodyMapping)
-				.withMapBodyOnAsyncAppenderThread(mapBodyOnAsyncAppenderThread)
+				.withDeferBodyMappingToEncoder(deferBodyMappingToEncoder)
 				.build();
 
 		GrpcLoggingClientInterceptor clientInterceptor = GrpcLoggingClientInterceptor.newBuilder()
@@ -267,7 +267,7 @@ public class DeferredBodyMappingTest {
 				.withSink(sink)
 				.withFilters(GrpcClientLoggingFilters.classic())
 				.withDeferredBodyMapping(deferredBodyMapping)
-				.withMapBodyOnAsyncAppenderThread(mapBodyOnAsyncAppenderThread)
+				.withDeferBodyMappingToEncoder(deferBodyMappingToEncoder)
 				.build();
 
 		Server server = ServerBuilder.forPort(0)

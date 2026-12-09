@@ -17,11 +17,11 @@ public class GrpcResponseMarker extends GrpcConnectionMarker<GrpcResponse> imple
 
 	@Override
 	public void performPostProcessing() {
-		// the log statement is going to be written; map the body before it is handed to the async logging thread,
-		// unless the payload is configured to be mapped on the async logging thread
+		// the log statement is going to be written; map the body now (on the thread which logs or flushes it),
+		// unless mapping is deferred to the encoder
 		GrpcPayload payload = message.getPayload();
 		if(payload != null) {
-			payload.prepareForAsyncAppender();
+			payload.prepareForWrite();
 		}
 	}
 

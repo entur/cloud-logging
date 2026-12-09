@@ -12,8 +12,9 @@ import tools.jackson.core.io.JsonStringEncoder;
  * for example so that on-demand logging does not map messages for log statements which are discarded.
  * <br><br>
  * Deferred mapping holds on to the protobuf message, and might map it on another thread: by default the thread which
- * flushes an on-demand logging scope (before the log statement is handed over to the async appender), or, if so configured,
- * the async appender's worker thread. This is safe because:
+ * prepares the log statement for writing (see {@linkplain #prepareForWrite()}), e.g. the thread which flushes an on-demand
+ * logging scope, or, if mapping is deferred to the encoder, the thread which encodes the log statement, e.g. an async
+ * appender's worker thread. This is safe because:
  * <ul>
  *     <li>generated protobuf messages are immutable, "just like a Java String", see
  *     <a href="https://protobuf.dev/reference/java/java-generated/#message">Java Generated Code Guide: Messages</a> and
@@ -46,13 +47,13 @@ public class GrpcPayload {
     protected volatile MessageOrBuilder message;
     protected final GrpcBodyFilter filter;
     protected final GrpcPayloadJsonMapper mapper;
-    protected final boolean mapOnAsyncAppenderThread;
+    protected final boolean deferToEncoder;
 
     protected volatile boolean mapped;
     protected volatile String body;
 
     /**
-     * Constructor; the message is mapped before the log statement is handed over to the async appender.
+     * Constructor; the message is mapped by {@linkplain #prepareForWrite()}, or when first read, whichever comes first.
      *
      * @param message message
      * @param filter body filter
@@ -69,24 +70,23 @@ public class GrpcPayload {
      * @param message message
      * @param filter body filter
      * @param mapper message to JSON mapper
-     * @param mapOnAsyncAppenderThread true if mapping can be left to the async appender's thread (i.e. when the log statement is written),
-     *                                 false if the message should be mapped before the log statement is handed over to the async appender
-     *                                 (see {@linkplain #prepareForAsyncAppender()}).
+     * @param deferToEncoder true if mapping should be left to whatever reads the body first (normally the encoder, when
+     *                       the log statement is encoded), false if the message should be mapped by {@linkplain #prepareForWrite()}.
      */
 
-    public GrpcPayload(MessageOrBuilder message, GrpcBodyFilter filter, GrpcPayloadJsonMapper mapper, boolean mapOnAsyncAppenderThread) {
+    public GrpcPayload(MessageOrBuilder message, GrpcBodyFilter filter, GrpcPayloadJsonMapper mapper, boolean deferToEncoder) {
         // builders are mutable and not thread-safe, so take an immutable snapshot
         this.message = message instanceof Message.Builder builder ? builder.buildPartial() : message;
         this.filter = filter;
         this.mapper = mapper;
-        this.mapOnAsyncAppenderThread = mapOnAsyncAppenderThread;
+        this.deferToEncoder = deferToEncoder;
     }
 
     protected GrpcPayload(String body) {
         this.message = null;
         this.filter = null;
         this.mapper = null;
-        this.mapOnAsyncAppenderThread = false;
+        this.deferToEncoder = false;
         this.body = body;
         this.mapped = true;
     }
@@ -142,27 +142,27 @@ public class GrpcPayload {
     }
 
     /**
-     * Prepare for the log statement being handed over to the async appender: unless mapping on the async appender's
-     * thread is allowed, map the message now (on the calling thread), so that the async appender's thread does not
-     * have to. Does nothing if the message has already been mapped.
+     * Prepare for the log statement being written: unless mapping is deferred to the encoder, map the message now
+     * (on the calling thread), so that the thread which encodes the log statement does not have to.
+     * Does nothing if the message has already been mapped.
      * <br>
      * Mapping failures are not logged, see {@linkplain #getBody()}.
      */
 
-    public void prepareForAsyncAppender() {
-        if (!mapOnAsyncAppenderThread) {
+    public void prepareForWrite() {
+        if (!deferToEncoder) {
             getBody();
         }
     }
 
     /**
-     * Whether mapping can be left to the async appender's thread.
+     * Whether mapping is deferred to the encoder.
      *
-     * @return true if the message is mapped when the log statement is written, false if mapped before the log statement is handed over to the async appender.
+     * @return true if the message is mapped when first read (normally when the log statement is encoded), false if mapped by {@linkplain #prepareForWrite()}.
      */
 
-    public boolean isMapOnAsyncAppenderThread() {
-        return mapOnAsyncAppenderThread;
+    public boolean isDeferredToEncoder() {
+        return deferToEncoder;
     }
 
     public boolean isMapped() {

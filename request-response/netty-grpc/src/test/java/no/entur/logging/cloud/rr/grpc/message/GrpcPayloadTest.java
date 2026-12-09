@@ -105,56 +105,56 @@ public class GrpcPayloadTest {
     }
 
     @Test
-    public void prepareForAsyncAppenderMapsMessageByDefault() {
+    public void prepareForWriteMapsMessageByDefault() {
         GrpcPayload payload = new GrpcPayload(request, NoneGrpcBodyFilter.getInstance(), (m, filter) -> "{}");
-        assertThat(payload.isMapOnAsyncAppenderThread()).isFalse();
+        assertThat(payload.isDeferredToEncoder()).isFalse();
 
-        payload.prepareForAsyncAppender();
+        payload.prepareForWrite();
 
         assertThat(payload.isMapped()).isTrue();
     }
 
     @Test
-    public void prepareForAsyncAppenderLeavesMessageForAsyncAppenderThreadWhenAllowed() {
+    public void prepareForWriteLeavesMessageForEncoderWhenDeferred() {
         AtomicInteger count = new AtomicInteger();
         GrpcPayload payload = new GrpcPayload(request, NoneGrpcBodyFilter.getInstance(), (m, filter) -> {
             count.incrementAndGet();
             return "{}";
         }, true);
-        assertThat(payload.isMapOnAsyncAppenderThread()).isTrue();
+        assertThat(payload.isDeferredToEncoder()).isTrue();
 
-        payload.prepareForAsyncAppender();
+        payload.prepareForWrite();
 
         assertThat(payload.isMapped()).isFalse();
         assertThat(payload.getMessage()).isSameInstanceAs(request);
         assertThat(count.get()).isEqualTo(0);
 
-        // i.e. when written by the async appender
+        // i.e. when encoded
         assertThat(payload.getBody()).isEqualTo("{}");
         assertThat(payload.isMapped()).isTrue();
         assertThat(count.get()).isEqualTo(1);
     }
 
     @Test
-    public void prepareForAsyncAppenderDoesNotMapTwice() {
+    public void prepareForWriteDoesNotMapTwice() {
         AtomicInteger count = new AtomicInteger();
         GrpcPayload payload = new GrpcPayload(request, NoneGrpcBodyFilter.getInstance(), (m, filter) -> {
             count.incrementAndGet();
             return "{}";
         });
 
-        payload.prepareForAsyncAppender();
-        payload.prepareForAsyncAppender();
+        payload.prepareForWrite();
+        payload.prepareForWrite();
         payload.getBody();
 
         assertThat(count.get()).isEqualTo(1);
     }
 
     @Test
-    public void prepareForAsyncAppenderIgnoresMappedBody() {
+    public void prepareForWriteIgnoresMappedBody() {
         GrpcPayload payload = GrpcPayload.of("{}");
 
-        payload.prepareForAsyncAppender();
+        payload.prepareForWrite();
 
         assertThat(payload.getBody()).isEqualTo("{}");
     }

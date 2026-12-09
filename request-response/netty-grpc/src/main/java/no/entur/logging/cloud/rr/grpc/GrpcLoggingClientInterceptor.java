@@ -77,7 +77,7 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 
 		private boolean deferredBodyMapping;
 
-		private boolean mapBodyOnAsyncAppenderThread;
+		private boolean deferBodyMappingToEncoder;
 
 		public Builder withFilters(GrpcClientLoggingFilters filters) {
 			this.filters = filters;
@@ -113,20 +113,20 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 		}
 
 		/**
-		 * Whether a deferred message body can be mapped to JSON on the async appender's thread (i.e. when the log statement
-		 * is written). Has no effect unless {@linkplain #withDeferredBodyMapping(boolean)} is enabled.
+		 * Whether mapping a deferred message body to JSON is left to the encoder, i.e. done when the log statement is encoded.
+		 * Has no effect unless {@linkplain #withDeferredBodyMapping(boolean)} is enabled.
 		 * <br><br>
-		 * If false (the default), the body is mapped before the log statement is handed over to the async appender, i.e.
-		 * on the thread which flushes the on-demand logging scope, so that the async appender's thread is not burdened.
-		 * If true, mapping is left to the async appender's thread, which takes the work off the thread which flushes the
-		 * on-demand logging scope at the cost of occupying the (single) async appender thread.
+		 * If false (the default), the body is mapped as soon as the log statement is known to be written, i.e. when the
+		 * on-demand logging appender post-processes it, on the thread which logs or flushes the on-demand logging scope.
+		 * If true, the body is mapped by whatever reads it first, normally the encoder. Which thread that is depends on the
+		 * logging configuration; behind an async appender it is the appender's worker thread.
 		 *
-		 * @param mapBodyOnAsyncAppenderThread true if the async appender's thread can map the body
+		 * @param deferBodyMappingToEncoder true if mapping should be left to the encoder
 		 * @return this builder
 		 */
 
-		public Builder withMapBodyOnAsyncAppenderThread(boolean mapBodyOnAsyncAppenderThread) {
-			this.mapBodyOnAsyncAppenderThread = mapBodyOnAsyncAppenderThread;
+		public Builder withDeferBodyMappingToEncoder(boolean deferBodyMappingToEncoder) {
+			this.deferBodyMappingToEncoder = deferBodyMappingToEncoder;
 			return this;
 		}
 
@@ -144,7 +144,7 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 				throw new IllegalStateException();
 			}
 
-			return new GrpcLoggingClientInterceptor(sink, filters, metadataJsonMapper, payloadJsonMapper, deferredBodyMapping, mapBodyOnAsyncAppenderThread);
+			return new GrpcLoggingClientInterceptor(sink, filters, metadataJsonMapper, payloadJsonMapper, deferredBodyMapping, deferBodyMappingToEncoder);
 		}
 	}
 
@@ -156,19 +156,19 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 
 	protected final boolean deferredBodyMapping;
 
-	protected final boolean mapBodyOnAsyncAppenderThread;
+	protected final boolean deferBodyMappingToEncoder;
 
 	public GrpcLoggingClientInterceptor(GrpcSink sink, GrpcClientLoggingFilters filters, GrpcMetadataJsonMapper metadataJsonMapper, GrpcPayloadJsonMapper payloadJsonMapper) {
 		this(sink, filters, metadataJsonMapper, payloadJsonMapper, false, false);
 	}
 
-	public GrpcLoggingClientInterceptor(GrpcSink sink, GrpcClientLoggingFilters filters, GrpcMetadataJsonMapper metadataJsonMapper, GrpcPayloadJsonMapper payloadJsonMapper, boolean deferredBodyMapping, boolean mapBodyOnAsyncAppenderThread) {
+	public GrpcLoggingClientInterceptor(GrpcSink sink, GrpcClientLoggingFilters filters, GrpcMetadataJsonMapper metadataJsonMapper, GrpcPayloadJsonMapper payloadJsonMapper, boolean deferredBodyMapping, boolean deferBodyMappingToEncoder) {
 		this.sink = sink;
 		this.filters = filters;
 		this.metadataJsonMapper = metadataJsonMapper;
 		this.payloadJsonMapper = payloadJsonMapper;
 		this.deferredBodyMapping = deferredBodyMapping;
-		this.mapBodyOnAsyncAppenderThread = mapBodyOnAsyncAppenderThread;
+		this.deferBodyMappingToEncoder = deferBodyMappingToEncoder;
 	}
 
 	@Override
@@ -239,7 +239,7 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 
 								GrpcPayload payload;
 								if (isDeferredBodyMapping(m)) {
-									payload = new GrpcPayload(m, filter.getResponseBodyFilter(), payloadJsonMapper, mapBodyOnAsyncAppenderThread);
+									payload = new GrpcPayload(m, filter.getResponseBodyFilter(), payloadJsonMapper, deferBodyMappingToEncoder);
 								} else {
 									String body = null;
 									try {
@@ -330,7 +330,7 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 
 					GrpcPayload payload;
 					if (isDeferredBodyMapping(m)) {
-						payload = new GrpcPayload(m, filter.getRequestBodyFilter(), payloadJsonMapper, mapBodyOnAsyncAppenderThread);
+						payload = new GrpcPayload(m, filter.getRequestBodyFilter(), payloadJsonMapper, deferBodyMappingToEncoder);
 					} else {
 						String body = null;
 						try {
