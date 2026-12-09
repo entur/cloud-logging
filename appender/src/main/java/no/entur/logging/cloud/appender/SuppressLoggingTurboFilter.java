@@ -46,6 +46,9 @@ public class SuppressLoggingTurboFilter extends TurboFilter {
 
     /**
      * Register this filter with a Logback context, unless it is already registered.
+     * <br><br>
+     * The filter goes first in the context's turbo filter chain, as the chain stops at the first filter which accepts or
+     * denies a log statement.
      *
      * @param context Logback context
      */
@@ -58,7 +61,7 @@ public class SuppressLoggingTurboFilter extends TurboFilter {
             SuppressLoggingTurboFilter filter = new SuppressLoggingTurboFilter();
             filter.setContext(context);
             filter.start();
-            context.addTurboFilter(filter);
+            context.getTurboFilterList().add(0, filter);
         }
     }
 

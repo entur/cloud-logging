@@ -1,14 +1,18 @@
 package no.entur.logging.cloud.appender;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.turbo.TurboFilter;
 import ch.qos.logback.classic.util.LogbackMDCAdapter;
 import ch.qos.logback.core.AppenderBase;
 import ch.qos.logback.core.read.ListAppender;
+import ch.qos.logback.core.spi.FilterReply;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.Marker;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -62,6 +66,39 @@ public class SuppressLoggingTurboFilterTest {
 
         assertThat(context.getTurboFilterList()).hasSize(1);
         assertThat(SuppressLoggingTurboFilter.isRegistered(context)).isTrue();
+    }
+
+    @Test
+    public void registersFirstSoThatAnEarlierAcceptingFilterDoesNotLetLogStatementsThrough() {
+        LoggerContext other = new LoggerContext();
+        TurboFilter accepting = new TurboFilter() {
+            @Override
+            public FilterReply decide(Marker marker, Logger logger, Level level, String format, Object[] params, Throwable t) {
+                return FilterReply.ACCEPT;
+            }
+        };
+        accepting.setContext(other);
+        accepting.start();
+        other.addTurboFilter(accepting);
+
+        SuppressLoggingTurboFilter.register(other);
+
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.setContext(other);
+        appender.start();
+        Logger otherLogger = other.getLogger("test");
+        otherLogger.addAppender(appender);
+
+        boolean suppressed = SuppressLoggingTurboFilter.suppress();
+        try {
+            otherLogger.info("while suppressed");
+        } finally {
+            SuppressLoggingTurboFilter.restore(suppressed);
+        }
+        otherLogger.info("after");
+
+        assertThat(other.getTurboFilterList().get(0)).isInstanceOf(SuppressLoggingTurboFilter.class);
+        assertThat(appender.list.stream().map(ILoggingEvent::getFormattedMessage).toList()).containsExactly("after");
     }
 
     @Test
