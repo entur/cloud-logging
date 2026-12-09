@@ -29,7 +29,7 @@ public class DefaultExcludesTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(LogbookLoggingAutoConfiguration.class, LogbookAutoConfiguration.class))
-            // provided by the platform (GCP or Azure) modules
+            // provided by the GCP modules
             .withBean(LogbookLoggingCloudProperties.class, LogbookLoggingCloudProperties::new)
             .withBean(Sink.class, () -> sink);
 
