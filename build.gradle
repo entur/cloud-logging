@@ -7,10 +7,10 @@ buildscript {
             classpath("org.apache.httpcomponents.client5:httpclient5:5.6.5") {
                 because 'Security issues'
             }
-            classpath("org.apache.httpcomponents.core5:httpcore5:5.4.4") {
+            classpath("org.apache.httpcomponents.core5:httpcore5:5.5") {
                 because 'Security issues'
             }
-            classpath("org.apache.httpcomponents.core5:httpcore5-h2:5.4.4") {
+            classpath("org.apache.httpcomponents.core5:httpcore5-h2:5.5") {
                 because 'Security issues'
             }
         }
@@ -19,7 +19,7 @@ buildscript {
 
 plugins {
     id 'io.github.ben-manes.versions' version '0.67.0' apply false // ./gradlew dependencyUpdates
-    id "org.sonarqube" version "7.5.0.8588"
+    id "org.sonarqube" version "7.6.0.18749"
     id 'org.jreleaser' version '1.27.0' apply false
 }
 
@@ -42,7 +42,7 @@ subprojects {
 
 // Define version variables at root level so they're available everywhere
 ext {
-    springBootVersion = '4.1.2' // https://repo1.maven.org/maven2/org/springframework/boot/spring-boot-dependencies/
+    springBootVersion = '4.2.0' // https://repo1.maven.org/maven2/org/springframework/boot/spring-boot-dependencies/
     // The following versions are managed by Spring Boot BOM (no need to define here):
     // junitJupiterVersion, mockitoVersion, slf4jVersion, logbackVersion, 
     // jacksonVersion, jacksonDatabindVersion, micrometerVersion, janinoVersion,
@@ -57,8 +57,8 @@ ext {
     logbackLogstashSyntaxHighlightingDecoratorsVersion = '2.0.3'
     commonsIoVersion = '2.22.0'
 
-    grpcVersion = '1.85.1'
-    grpcCommonsVersion = '2.81.0'
+    grpcVersion = '1.86.0'
+    grpcCommonsVersion = '2.82.0'
     grpcProtobufVersion = '4.36.2'
 
     jsonAssertVersion = '0.8.0'

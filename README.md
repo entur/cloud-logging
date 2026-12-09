@@ -47,10 +47,9 @@ Supported web technologies are:
  * Spring web
  * Spring + gRPC
 
-Supported clouds:
+Supported cloud:
 
  * GCP (Stackdriver)
- * Azure
 
 # License
 [European Union Public Licence v1.2](https://eupl.eu/).
