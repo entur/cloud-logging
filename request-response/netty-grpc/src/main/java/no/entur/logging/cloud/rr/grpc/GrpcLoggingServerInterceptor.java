@@ -23,6 +23,7 @@ import no.entur.logging.cloud.rr.grpc.filter.GrpcLogFilter;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcMetadataFilter;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonMapper;
+import no.entur.logging.cloud.appender.SuppressLoggingTurboFilter;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcMetadataJsonMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -91,6 +92,9 @@ public class GrpcLoggingServerInterceptor implements ServerInterceptor {
          * {@linkplain #withDeferBodyMappingToEncoder(boolean)}, and the same restrictions apply. A deferred body might be mapped
          * on another thread than the one which handles the call, so a custom mapper or body filter must not depend on that
          * thread's state, such as the MDC, the gRPC {@code Context} or other ThreadLocals.
+         * <br><br>
+         * If true, the interceptor registers {@linkplain SuppressLoggingTurboFilter} with Logback, which drops the log statements
+         * a mapper or body filter makes while mapping a deferred body.
          *
          * @param deferredBodyMapping true if mapping should be deferred
          * @return this builder
@@ -110,9 +114,10 @@ public class GrpcLoggingServerInterceptor implements ServerInterceptor {
          * If false (the default) and mapping is deferred, a body is mapped as soon as the log statement is known to be written,
          * i.e. when the on-demand logging appender post-processes it, on the thread which logs or flushes the on-demand logging scope.
          * <br><br>
-         * <b>If true, a custom {@linkplain GrpcPayloadJsonMapper} or body filter must not log</b>, nor call code which logs: it then
-         * runs on the async appender's worker thread, which is the only thread emptying the log queue. Logging there while the
-         * queue is full blocks the worker for good, and then every thread which logs.
+         * If true, a custom {@linkplain GrpcPayloadJsonMapper} or body filter runs on the async appender's worker thread, which is
+         * the only thread emptying the log queue. Logging there while the queue is full would block the worker for good, and then
+         * every thread which logs, so <b>log statements made while mapping a deferred body are dropped</b>, see
+         * {@linkplain SuppressLoggingTurboFilter}.
          *
          * @param deferBodyMappingToEncoder true if mapping should be left to the encoder
          * @return this builder
@@ -165,6 +170,10 @@ public class GrpcLoggingServerInterceptor implements ServerInterceptor {
         // leaving mapping to the encoder implies deferring it
         this.deferredBodyMapping = deferredBodyMapping || deferBodyMappingToEncoder;
         this.deferBodyMappingToEncoder = deferBodyMappingToEncoder;
+        if (this.deferredBodyMapping) {
+            // drop log statements which the mapper or body filter makes while mapping a deferred body, see GrpcPayload
+            SuppressLoggingTurboFilter.register();
+        }
     }
 
     public <ReqT, RespT> ServerCall.Listener<ReqT> interceptCall(ServerCall<ReqT, RespT> call, final Metadata headers, ServerCallHandler<ReqT, RespT> next) {

@@ -1,12 +1,14 @@
 package no.entur.logging.cloud.rr.grpc.message;
 
 import com.google.protobuf.InvalidProtocolBufferException;
+import no.entur.logging.cloud.appender.SuppressLoggingTurboFilter;
 import no.entur.logging.cloud.rr.grpc.filter.NoneGrpcBodyFilter;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonMapper;
 import org.entur.oidc.grpc.test.GreetingRequest;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.google.common.truth.Truth.assertThat;
@@ -61,6 +63,31 @@ public class GrpcPayloadTest {
         // body is a well-formed JSON string
         String value = JsonMapper.builder().build().readTree(body).asString();
         assertThat(value).isEqualTo("Unable to format message: Cannot find type \"x\"");
+    }
+
+    @Test
+    public void suppressesLoggingWhileMapping() {
+        AtomicBoolean suppressedWhileMapping = new AtomicBoolean();
+        GrpcPayload payload = new GrpcPayload(request, NoneGrpcBodyFilter.getInstance(), (m, filter) -> {
+            suppressedWhileMapping.set(SuppressLoggingTurboFilter.isSuppressed());
+            return "{}";
+        });
+
+        payload.getBody();
+
+        assertThat(suppressedWhileMapping.get()).isTrue();
+        assertThat(SuppressLoggingTurboFilter.isSuppressed()).isFalse();
+    }
+
+    @Test
+    public void restoresLoggingAfterMappingFailure() {
+        GrpcPayload payload = new GrpcPayload(request, NoneGrpcBodyFilter.getInstance(), (m, filter) -> {
+            throw new InvalidProtocolBufferException("Cannot find type");
+        });
+
+        assertThrows(InvalidProtocolBufferException.class, payload::map);
+
+        assertThat(SuppressLoggingTurboFilter.isSuppressed()).isFalse();
     }
 
     @Test
