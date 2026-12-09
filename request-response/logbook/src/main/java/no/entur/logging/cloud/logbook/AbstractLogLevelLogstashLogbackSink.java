@@ -228,6 +228,37 @@ public abstract class AbstractLogLevelLogstashLogbackSink extends AbstractLogLev
         return false;
     }
 
+    /**
+     * As {@link #smellsLikeJson(String)}, for a UTF-8 body: only checks the first and last bytes which are not whitespace, without
+     * decoding it.
+     *
+     * @param body input
+     * @return true if array or object start + end
+     */
+
+    public static boolean smellsLikeJson(byte[] body) {
+        if(body == null || body.length <= 1) {
+            return false;
+        }
+        int start = 0;
+        while(start < body.length && isWhitespace(body[start])) {
+            start++;
+        }
+        int end = body.length - 1;
+        while(end > start && isWhitespace(body[end])) {
+            end--;
+        }
+        if(end <= start) {
+            return false;
+        }
+        return (body[start] == '{' && body[end] == '}') || (body[start] == '[' && body[end] == ']');
+    }
+
+    private static boolean isWhitespace(byte b) {
+        // ASCII whitespace, as Character.isWhitespace (the bytes of a multi-byte UTF-8 character are never ASCII)
+        return b == ' ' || b == '\t' || b == '\n' || b == '\r' || (b >= 0x0B && b <= 0x0C) || (b >= 0x1C && b <= 0x1F);
+    }
+
     private static int findFirstNonWhitespaceCharacter(String body) {
         for(int i = 0; i < body.length(); i++) {
             char c = body.charAt(i);

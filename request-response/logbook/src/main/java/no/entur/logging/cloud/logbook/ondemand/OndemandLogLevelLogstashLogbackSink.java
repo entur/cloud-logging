@@ -8,6 +8,7 @@ import org.slf4j.Marker;
 import org.zalando.logbook.*;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.nio.charset.StandardCharsets;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 
@@ -69,7 +70,14 @@ public class OndemandLogLevelLogstashLogbackSink extends AbstractOndemandLogLeve
             try {
                 byte[] body = request.getBody();
                 if (body != null && body.length > 0) {
-                    if (request.getOrigin() == Origin.LOCAL) {
+                    if (!AbstractLogLevelLogstashLogbackSink.smellsLikeJson(body)) {
+                        // as the eager sink: a body which is not a JSON object or array (for example plain text with a JSON
+                        // media type) is written as a string, as written raw it could make the log line invalid JSON
+                        if (body.length > maxBodySize) {
+                            truncated = body.length - maxBodySize;
+                        }
+                        writer = new StringHttpMessageBodyWriter(new String(body, 0, Math.min(body.length, maxBodySize), StandardCharsets.UTF_8));
+                    } else if (request.getOrigin() == Origin.LOCAL) {
                         // trust our own data to be wellformed and not pretty-printed
                         if (body.length <= maxBodySize) {
                             writer = new LocalHttpMessageBodyWriter(body);
@@ -86,7 +94,7 @@ public class OndemandLogLevelLogstashLogbackSink extends AbstractOndemandLogLeve
                                 writer = new RemoteHttpMessageBodyWriter(jsonMapper, body, httpMessageStateSupplier);
                             } else {
                                 truncated = body.length - maxBodySize;
-                                writer = new MaxSizeRemoteHttpMessageBodyWriter(jsonMapper, body, maxSize,
+                                writer = new MaxSizeRemoteHttpMessageBodyWriter(jsonMapper, body, maxBodySize,
                                         httpMessageStateSupplier);
                             }
                         } else {
@@ -133,7 +141,14 @@ public class OndemandLogLevelLogstashLogbackSink extends AbstractOndemandLogLeve
             try {
                 byte[] body = response.getBody();
                 if (body != null && body.length > 0) {
-                    if (response.getOrigin() == Origin.LOCAL) {
+                    if (!AbstractLogLevelLogstashLogbackSink.smellsLikeJson(body)) {
+                        // as the eager sink: a body which is not a JSON object or array (for example plain text with a JSON
+                        // media type) is written as a string, as written raw it could make the log line invalid JSON
+                        if (body.length > maxBodySize) {
+                            truncated = body.length - maxBodySize;
+                        }
+                        writer = new StringHttpMessageBodyWriter(new String(body, 0, Math.min(body.length, maxBodySize), StandardCharsets.UTF_8));
+                    } else if (response.getOrigin() == Origin.LOCAL) {
                         // trust our own data to be wellformed and not pretty-printed
                         if (body.length <= maxBodySize) {
                             writer = new LocalHttpMessageBodyWriter(body);
