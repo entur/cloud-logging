@@ -3,6 +3,7 @@ package no.entur.logging.cloud.rr.grpc.message;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Message;
 import com.google.protobuf.MessageOrBuilder;
+import no.entur.logging.cloud.appender.SuppressLoggingTurboFilter;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilter;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonMapper;
 import tools.jackson.core.io.JsonStringEncoder;
@@ -130,6 +131,8 @@ public class GrpcPayload {
         if (!mapped) {
             synchronized (this) {
                 if (!mapped) {
+                    // the mapper (and body filter) might run inside the logging framework, so drop its log statements
+                    boolean suppressed = SuppressLoggingTurboFilter.suppress();
                     try {
                         body = mapper.map(message, filter);
                     } catch (Throwable e) {
@@ -139,6 +142,7 @@ public class GrpcPayload {
                         // set the body before publishing it as mapped
                         body = getUnableToMapMessage(e);
                     } finally {
+                        SuppressLoggingTurboFilter.restore(suppressed);
                         mapped = true;
                         message = null;
                     }

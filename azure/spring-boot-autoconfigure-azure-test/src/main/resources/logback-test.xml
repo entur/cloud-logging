@@ -1,5 +1,8 @@
 <configuration>
 
+    <!-- drop log statements made by code which runs inside the logging framework, see SuppressLoggingTurboFilter -->
+    <turboFilter class="no.entur.logging.cloud.appender.SuppressLoggingTurboFilter" />
+
     <include resource="logback/logback-spring-test.xml" />
 
     <appender name="STDOUT_ASYNC" class="no.entur.logging.cloud.logback.logstash.test.CompositeConsoleAsyncAppenderLogging">

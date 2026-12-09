@@ -1,0 +1,116 @@
+package no.entur.logging.cloud.appender;
+
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.util.LogbackMDCAdapter;
+import ch.qos.logback.core.AppenderBase;
+import ch.qos.logback.core.read.ListAppender;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+import static com.google.common.truth.Truth.assertThat;
+
+public class SuppressLoggingTurboFilterTest {
+
+    private final LoggerContext context = new LoggerContext();
+
+    private final Logger logger = context.getLogger("test");
+
+    @BeforeEach
+    public void addFilter() {
+        context.setMDCAdapter(new LogbackMDCAdapter());
+
+        SuppressLoggingTurboFilter filter = new SuppressLoggingTurboFilter();
+        filter.setContext(context);
+        filter.start();
+        context.addTurboFilter(filter);
+    }
+
+    @AfterEach
+    public void stop() {
+        context.stop();
+    }
+
+    @Test
+    public void dropsLogStatementsWhileSuppressed() {
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.setContext(context);
+        appender.start();
+        logger.addAppender(appender);
+
+        logger.info("before");
+        boolean suppressed = SuppressLoggingTurboFilter.suppress();
+        try {
+            assertThat(SuppressLoggingTurboFilter.isSuppressed()).isTrue();
+            logger.info("while suppressed");
+        } finally {
+            SuppressLoggingTurboFilter.restore(suppressed);
+        }
+        logger.info("after");
+
+        assertThat(SuppressLoggingTurboFilter.isSuppressed()).isFalse();
+        assertThat(appender.list.stream().map(ILoggingEvent::getFormattedMessage).toList()).containsExactly("before", "after").inOrder();
+    }
+
+    @Test
+    public void nestedRestoreKeepsOuterSuppression() {
+        boolean outer = SuppressLoggingTurboFilter.suppress();
+        try {
+            boolean inner = SuppressLoggingTurboFilter.suppress();
+            SuppressLoggingTurboFilter.restore(inner);
+
+            assertThat(SuppressLoggingTurboFilter.isSuppressed()).isTrue();
+        } finally {
+            SuppressLoggingTurboFilter.restore(outer);
+        }
+        assertThat(SuppressLoggingTurboFilter.isSuppressed()).isFalse();
+    }
+
+    @Test
+    public void asyncAppenderWorkerDoesNotWaitForSpaceInItsOwnQueue() throws Exception {
+        AsyncAppender asyncAppender = new AsyncAppender();
+        asyncAppender.setContext(context);
+        asyncAppender.setName("ASYNC");
+        asyncAppender.setQueueSize(1);
+
+        List<String> written = new CopyOnWriteArrayList<>();
+        CountDownLatch firstWritten = new CountDownLatch(1);
+
+        AppenderBase<ILoggingEvent> delegate = new AppenderBase<>() {
+            @Override
+            protected void append(ILoggingEvent event) {
+                written.add(event.getFormattedMessage());
+                if (event.getFormattedMessage().equals("first")) {
+                    // i.e. code which runs on the worker while it writes a log statement, and logs more than fits in the queue
+                    boolean suppressed = SuppressLoggingTurboFilter.suppress();
+                    try {
+                        for (int i = 0; i < 3; i++) {
+                            logger.info("from worker " + i);
+                        }
+                    } finally {
+                        SuppressLoggingTurboFilter.restore(suppressed);
+                    }
+                    firstWritten.countDown();
+                }
+            }
+        };
+        delegate.setContext(context);
+        delegate.start();
+
+        asyncAppender.addAppender(delegate);
+        asyncAppender.start();
+        context.getLogger(Logger.ROOT_LOGGER_NAME).addAppender(asyncAppender);
+
+        logger.info("first");
+
+        assertThat(firstWritten.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(written).containsExactly("first");
+    }
+}

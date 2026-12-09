@@ -205,17 +205,16 @@ entur.logging.request-response.grpc.defer-body-mapping-to-encoder=true
 
 The body is then converted when the log statement is encoded, which with the starters' appender setup is on the async appender's (single) worker thread. This takes the protobuf-to-JSON conversion off the thread which handles the call. The interceptors keep a reference to the protobuf message until then; see [on-demand logging](#optional-on-demand-logging) for why that is safe. Each body is converted at most once. Capacity is not a concern: one thread converts roughly 200 MB of JSON per second (about 5 µs per KB for typical messages, measured on a developer machine), far more than the log pipeline can ship.
 
-> [!WARNING]
-> With `defer-body-mapping-to-encoder=true`, a custom `GrpcPayloadJsonMapper` or body filter must not log, nor call code which logs. It then runs on the async appender's worker thread, which is the only thread emptying the log queue. If it logs while the queue is full, the worker waits forever for space, and soon every thread which logs blocks too, i.e. the application hangs. This only happens under load, so tests are unlikely to catch it.
-
 > [!NOTE]
-> Whenever bodies are converted later (with on-demand logging, or with `defer-body-mapping-to-encoder=true`), a custom mapper or body filter might run on another thread than the one which handles the call, so it must not depend on that thread's state, such as the MDC, the gRPC `Context` or other ThreadLocals.
+> Whenever bodies are converted later (with on-demand logging, or with `defer-body-mapping-to-encoder=true`), a custom `GrpcPayloadJsonMapper` or body filter
+> * might run on another thread than the one which handles the call, so it must not depend on that thread's state, such as the MDC, the gRPC `Context` or other ThreadLocals.
+> * has its log statements dropped while it converts a body. With `defer-body-mapping-to-encoder=true` it runs on the async appender's worker thread, which is the only thread emptying the log queue; logging there while the queue is full would make the worker wait forever for space, and soon every thread which logs would block too, i.e. the application would hang. The starters' Logback configuration registers `SuppressLoggingTurboFilter`, which drops them. With your own Logback configuration, add `<turboFilter class="no.entur.logging.cloud.appender.SuppressLoggingTurboFilter" />`.
 
 Also create your own beans for 
 
  * `JsonFormat.TypeRegistry`
  * `GrpcStatusMapper`
-* `GrpcPayloadJsonMapper` (bodies are only converted later if it implements `isDeferrable(..)`; must not log if `defer-body-mapping-to-encoder` is enabled, see the warning above)
+* `GrpcPayloadJsonMapper` (bodies are only converted later if it implements `isDeferrable(..)`; its log statements are dropped while it converts a body later, see the note above)
 * `GrpcMetadataJsonMapper`
 * `GrpcClientLoggingFilters`
 

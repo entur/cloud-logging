@@ -1,5 +1,8 @@
 package no.entur.logging.cloud.azure.spring.test;
 
+import ch.qos.logback.classic.LoggerContext;
+import no.entur.logging.cloud.appender.SuppressLoggingTurboFilter;
+import org.slf4j.LoggerFactory;
 import no.entur.logging.cloud.api.DevOpsLogger;
 import no.entur.logging.cloud.api.DevOpsLoggerFactory;
 import no.entur.logging.cloud.logback.logstash.test.CompositeConsoleAppender;
@@ -12,6 +15,8 @@ import org.springframework.boot.ansi.AnsiOutput;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
+
+import static com.google.common.truth.Truth.assertThat;
 
 @ExtendWith(SpringExtension.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
@@ -63,6 +68,13 @@ public class CompositeConsoleAppenderTest {
         Thread.sleep(100);
 
         CompositeConsoleOutputControl.useHumanReadablePlainEncoder();
+    }
+
+    @Test
+    public void registersSuppressLoggingTurboFilter() {
+        LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
+
+        assertThat(context.getTurboFilterList().stream().map(Object::getClass).toList()).contains(SuppressLoggingTurboFilter.class);
     }
 
 }
