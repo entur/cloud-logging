@@ -74,6 +74,31 @@ public class LogbackTestXmlTest {
     }
 
     @Test
+    public void frameworkFramesAreLeftOutOfTheCompactFileByPackage(@TempDir Path directory) throws Exception {
+        // a frame of the JDK as the JVM gives it, with its module name (java.base/java.util.ArrayList.forEach)
+        List<StackTraceElement> trace = new ArrayList<>();
+        new ArrayList<>(List.of(1)).forEach(i -> trace.addAll(List.of(new Throwable().getStackTrace())));
+        StackTraceElement jdk = trace.stream().filter(frame -> frame.getClassName().equals("java.util.ArrayList")).findFirst().orElseThrow();
+        IllegalStateException exception = new IllegalStateException("failed");
+        exception.setStackTrace(new StackTraceElement[] { jdk,
+                new StackTraceElement("io.grpc.stub.ClientCalls", "blockingUnaryCall", "ClientCalls.java", 2),
+                new StackTraceElement("no.entur.portfolio.grpc.PortfolioService", "get", "PortfolioService.java", 3),
+                new StackTraceElement("no.entur.portfolio.App", "main", "App.java", 4) });
+
+        LoggerContext context = configure("true", directory);
+        try {
+            context.getLogger(LogbackTestXmlTest.class).error("Call failed", exception);
+        } finally {
+            context.stop();
+        }
+        Path compact = directory.resolve("test." + ProcessHandle.current().pid() + ".compact");
+        String line = Files.readAllLines(compact, StandardCharsets.UTF_8).stream().filter(l -> l.contains("Call failed")).findFirst().orElseThrow();
+        // the frames of the project, although its package contains 'io.grpc'; not those of the JDK and gRPC
+        assertThat(line).endsWith("| java.lang.IllegalStateException: failed"
+                + " | at no.entur.portfolio.grpc.PortfolioService.get(PortfolioService.java:3) | at no.entur.portfolio.App.main(App.java:4)");
+    }
+
+    @Test
     public void onlyReleasedRequestsAreValidatedAndWrittenToTheFullFile(@TempDir Path directory) throws Exception {
         LoggerContext context = configure("true", directory);
         JsonMapper mapper = spy(JsonMapper.builder().build());

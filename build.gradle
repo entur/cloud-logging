@@ -145,8 +145,8 @@ configure(jvmProjects()) {
         // forward all entur.logging.* properties to the test JVMs, for example for AI mode
         // (./gradlew test --rerun -Dentur.logging.ai.enabled=true -Dentur.logging.ai.file=/tmp/test)
         // or for the servers' JSON output on the console (-Dentur.logging.style=machineReadableJson);
-        // not to test-logback-ai's own unit tests, which test the AI-mode classes with their defaults
-        if (project.path != ':test:test-logback-ai') {
+        // not to the own tests of the AI-mode modules, which test the AI-mode classes with their defaults
+        if (!(project.path in [':test:test-logback-ai', ':gcp:spring-boot-starter-gcp-ai-test'])) {
             systemProperties providers.systemPropertiesPrefixedBy('entur.logging.').get()
         }
     }

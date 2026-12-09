@@ -21,7 +21,7 @@ public class AiLoggingControl {
     /** JVM system property; the AI files are this value followed by <code>.compact</code>, <code>.full</code> and <code>.summary</code>. */
     public static final String AI_FILE_PROPERTY = "entur.logging.ai.file";
 
-    /** As the default in <code>logback-ai.xml</code>: <code>entur-logging-ai</code> in the temp directory. */
+    /** The value of the property, or if it is not set or empty <code>entur-logging-ai</code> in the temp directory, as in <code>logback-ai.xml</code> (see {@link AiFilePropertyDefiner}). */
     public static String aiFile() {
         String file = System.getProperty(AI_FILE_PROPERTY);
         return file != null && !file.isEmpty() ? file : System.getProperty("java.io.tmpdir") + "/entur-logging-ai";

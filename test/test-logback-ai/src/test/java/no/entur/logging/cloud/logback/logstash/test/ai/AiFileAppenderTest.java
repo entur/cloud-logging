@@ -82,6 +82,33 @@ public class AiFileAppenderTest {
     }
 
     @Test
+    public void aSymbolicLinkPutInPlaceAfterTheCheckIsNotFollowed(@TempDir Path directory) throws IOException {
+        Path target = directory.resolve("elsewhere");
+        Files.writeString(target, "other", StandardCharsets.UTF_8);
+        Path link = directory.resolve("ai.full");
+        assumeTrue(symbolicLink(link, target));
+
+        // as if the file was replaced by the link after it was checked
+        AiFileAppender appender = new AiFileAppender() {
+            @Override
+            boolean createOwnerOnly(Path path) {
+                return true;
+            }
+        };
+        appender.setContext(new LoggerContext());
+        appender.setFile(link.toString());
+        PatternLayoutEncoder encoder = new PatternLayoutEncoder();
+        encoder.setContext(appender.getContext());
+        encoder.setPattern("%msg%n");
+        encoder.start();
+        appender.setEncoder(encoder);
+        appender.start();
+
+        assertThat(appender.isStarted()).isFalse();
+        assertThat(Files.readString(target, StandardCharsets.UTF_8)).isEqualTo("other");
+    }
+
+    @Test
     public void filesOfAnotherUserAreRefused(@TempDir Path directory) throws IOException {
         assumeTrue(posix(directory));
         Path existing = Files.createFile(directory.resolve("ai.full"));
@@ -181,5 +208,28 @@ public class AiFileAppenderTest {
                 "---- #t1-3 start: MyTest.logs() ----",
                 "message",
                 "---- #t1-3 end (passed): MyTest.logs() ----").inOrder();
+    }
+
+    @Test
+    public void aFailedTestWithoutEventsWritesTheStartLineOfItsClassFirst(@TempDir Path directory) throws Exception {
+        Path file = directory.resolve("ai.compact");
+        LoggerContext context = new LoggerContext();
+        AiFileAppender appender = appender(context, file);
+        appender.setSkipEmptyTests(true);
+        appender.start();
+
+        appender.doAppend(event(context, "", AiTestMarker.start("t1", "MyTest")));
+        appender.doAppend(event(context, "", AiTestMarker.start("t2", "MyTest.fails()")));
+        appender.doAppend(event(context, "", AiTestMarker.end("t2", "MyTest.fails()", "FAILED", true)));
+        appender.doAppend(event(context, "", AiTestMarker.end("t1", "MyTest", "passed", false)));
+        appender.stop();
+
+        // the class has lines, as the summary points to them
+        List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+        assertThat(lines.subList(1, lines.size())).containsExactly(
+                "---- #t1 start: MyTest ----",
+                "---- #t2 start: MyTest.fails() ----",
+                "---- #t2 end (FAILED): MyTest.fails() ----",
+                "---- #t1 end (passed): MyTest ----").inOrder();
     }
 }

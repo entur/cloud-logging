@@ -249,9 +249,14 @@ public class AiTestExecutionListenerTest {
         assertThat(String.join("\n", full)).contains("end (passed): Fixtures$MixedFixture.a_passesWithoutLogging() ----");
         assertThat(String.join("\n", full)).contains("end (aborted): Fixtures$MixedFixture.f_aborted() ----");
 
-        // repeated warnings are collapsed in the compact file, also across tests; the summary has those of the failed test
-        assertThat(compact.stream().filter(line -> line.matches("WARN #t\\d+ document service is slow")).count()).isEqualTo(1);
-        assertThat(String.join("\n", compact)).contains("repeated 2 more times, 3 in total");
+        // repeated warnings are collapsed in the compact file within a test, so that every test shows its own, with the count within its lines
+        assertThat(compact.stream().filter(line -> line.matches("WARN #t\\d+ document service is slow")).count()).isEqualTo(2);
+        String repeating = compact.stream().filter(line -> line.contains(" start: Fixtures$MixedFixture.c_logsAndPasses() ")).findFirst().orElseThrow()
+                .replaceAll("^---- #(t\\d+) .*", "$1");
+        List<String> repeated = range(compact, repeating);
+        assertThat(repeated).hasSize(4);
+        assertThat(repeated.get(1)).isEqualTo("WARN #" + repeating + " document service is slow");
+        assertThat(repeated.get(2)).matches("WARN repeated 1 more times, 2 in total \\(first #\\S+, last #\\S+\\): document service is slow");
 
         // logging assertions (LogbackTestExtension) do not see the markers
         assertThat(observed.stream().map(ILoggingEvent::getFormattedMessage).filter(message -> message.startsWith("----")).toList()).isEmpty();
@@ -478,6 +483,35 @@ public class AiTestExecutionListenerTest {
         String text = String.join("\n", lines(Path.of(file + ".summary")));
         assertThat(text).contains("FAILED Fixtures$MixedFixture.b_logsAndFails() #");
         assertThat(text).doesNotContain("sed -n");
+    }
+
+    @Test
+    public void aTestPlanRunByATestIsPartOfThatTest(@TempDir Path directory) throws Exception {
+        Path file = directory.resolve("test");
+        LoggerContext context = logging(file, new ArrayList<>());
+        Fixtures.logger = context.getLogger("fixture");
+        // as in a project, the launcher started by the test gets another instance of the listener
+        Fixtures.NestedPlanFixture.nestedPlan = () -> run(new AiTestExecutionListener(true, file.toString(), file.toString(), () -> true, () -> context),
+                Fixtures.MixedFixture.class);
+        try {
+            run(new AiTestExecutionListener(true, file.toString(), file.toString(), () -> true, () -> context), Fixtures.NestedPlanFixture.class);
+        } finally {
+            context.stop();
+            Fixtures.logger = null;
+            Fixtures.NestedPlanFixture.nestedPlan = null;
+        }
+        writeTotals(file);
+
+        List<String> summary = lines(Path.of(file + ".summary"));
+        String text = String.join("\n", summary);
+        // only the outer test: the failed tests of the nested plan are not counted or listed
+        assertThat(summary.get(0)).matches("---- JVM pid \\d+ in .*: 1 tests, 1 failed, 0 aborted, 0 skipped ----");
+        assertThat(text).contains("FAILED Fixtures$NestedPlanFixture.runsAPlanAndFails() #");
+        assertThat(text).doesNotContain("FAILED Fixtures$MixedFixture");
+        // the events of the outer test from before the nested plan are kept, and those of the nested plan are the outer test's
+        assertThat(text).contains("before the nested plan");
+        assertThat(text).contains("document service is slow");
+        assertThat(text).contains("after the nested plan");
     }
 
     @Test

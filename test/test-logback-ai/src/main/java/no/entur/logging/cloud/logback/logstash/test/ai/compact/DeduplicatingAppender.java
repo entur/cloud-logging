@@ -6,6 +6,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.IThrowableProxy;
 import ch.qos.logback.classic.spi.LoggingEvent;
 import no.entur.logging.cloud.api.DevOpsMarker;
+import no.entur.logging.cloud.logback.logstash.test.ai.AiTestMarker;
 import no.entur.logging.cloud.logback.logstash.test.ai.ForwardingAppender;
 import no.entur.logging.cloud.logback.logstash.test.ai.common.AiAliases;
 import no.entur.logging.cloud.logback.logstash.test.ai.common.AiEventId;
@@ -23,7 +24,9 @@ import java.util.Map;
 /**
  * Collapses repeated WARN (and above) events before they reach the attached appenders: the first occurrence is forwarded,
  * later identical ones are dropped and counted, and a single line
- * <code>repeated N more times, N+1 in total (first #id, last #id): message</code> is forwarded when the entry is evicted or the appender stops.
+ * <code>repeated N more times, N+1 in total (first #id, last #id): message</code> is forwarded when a test starts or ends (a test
+ * marker, see {@link AiTestMarker}), when the entry is evicted or when the appender stops. Events are collapsed between test markers only,
+ * so that the lines of a test show its own events, with the <code>repeated</code> line within them.
  * The total includes the first occurrence (printed earlier), so that readers do not have to work out whether to add it.
  * <p>
  * Events are identical if level (including the DevOpsLogger error severity, see {@link AiLevelConverter}), logger, message and root
@@ -86,6 +89,14 @@ public class DeduplicatingAppender extends ForwardingAppender {
 
     @Override
     protected void append(ILoggingEvent event) {
+        if (AiTestMarker.of(event) != null) {
+            // a test starts or ends: the repeated events so far are counted before it, and the test shows its own events
+            synchronized (this) {
+                writeSummaries();
+            }
+            appenders.appendLoopOnAppenders(event);
+            return;
+        }
         if (!enabled || !event.getLevel().isGreaterOrEqual(Level.WARN)) {
             appenders.appendLoopOnAppenders(event);
             return;
@@ -106,13 +117,17 @@ public class DeduplicatingAppender extends ForwardingAppender {
 
     @Override
     public void stop() {
-        if (entries != null) {
-            synchronized (this) {
-                entries.values().forEach(this::writeSummary);
-                entries.clear();
-            }
+        synchronized (this) {
+            writeSummaries();
         }
         super.stop();
+    }
+
+    private void writeSummaries() {
+        if (entries != null) {
+            entries.values().forEach(this::writeSummary);
+            entries.clear();
+        }
     }
 
     private void writeSummary(Entry entry) {

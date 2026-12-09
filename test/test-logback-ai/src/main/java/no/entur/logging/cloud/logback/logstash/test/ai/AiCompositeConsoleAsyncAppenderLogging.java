@@ -13,8 +13,12 @@ public class AiCompositeConsoleAsyncAppenderLogging extends CompositeConsoleAsyn
 
     @Override
     protected void append(ILoggingEvent eventObject) {
-        // the WARN/ERROR events of a failed test are shown in the summary file
-        AiTestEvents.logged(eventObject);
+        // the WARN/ERROR events of a failed test are shown in the summary file; never at the cost of the event itself
+        try {
+            AiTestEvents.logged(eventObject);
+        } catch (RuntimeException e) {
+            addWarn("Unable to keep the event for the summary file", e);
+        }
 
         super.append(eventObject);
     }

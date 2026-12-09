@@ -296,7 +296,7 @@ public final class AiTestEvents {
      * Called on the thread which logs the event.
      */
     private static String describe(ILoggingEvent event, String id) {
-        String logger = event.getLoggerName();
+        String logger = String.valueOf(event.getLoggerName());
         StringBuilder line = new StringBuilder().append(event.getLevel()).append(' ').append(logger.substring(logger.lastIndexOf('.') + 1))
                 .append(" #").append(id).append(" : ").append(cut(event.getFormattedMessage(), MAX_MESSAGE));
         IThrowableProxy root = rootCause(event.getThrowableProxy());

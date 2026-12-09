@@ -5,11 +5,14 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.CoreConstants;
 import no.entur.logging.cloud.logback.logstash.test.ai.common.AiText;
 
+import java.util.List;
 import java.util.regex.Pattern;
 
 /**
  * Root-cause-first stack trace rendered on a single line, so that a trace can be found and read with grep.
- * Supports the same options as {@code %rEx}: depth followed by exclude patterns (frames containing any of them are left out).
+ * Options: depth followed by packages whose frames are left out. A package matches the start of a frame's class name, after a class
+ * loader or module name ({@code at java.base/java.util.ArrayList.forEach(..)} is in {@code java.util}), so {@code io.grpc} does not leave
+ * out {@code no.entur.portfolio.grpc}. Unlike {@code %rEx}, an option is not matched anywhere in the frame, and is not an evaluator.
  * Frames per exception and the number of exceptions are limited by {@link CompactSettings#stackTraceMaxLines()} and
  * {@link CompactSettings#stackTraceMaxCauses()}; logback's own markers ({@code [N skipped]}, {@code ... N common frames omitted}) are dropped.
  * Output is empty if there is no exception, otherwise it starts with a separator, e.g.
@@ -24,6 +27,22 @@ public class SingleLineRootCauseFirstThrowableProxyConverter extends RootCauseFi
     // a stack frame, 'at package.Class.method(Source.java:1)'; not a message line such as Jackson's 'at [Source: ...]'
     // class loader and module names may come first, as in at app//com.example.App.run(..) or at com.example.app@1.2.3+4/com.example.App.run(..)
     private static final Pattern FRAME = Pattern.compile("^at [\\w$./<>@+-]+\\(");
+
+    private static final String AT = "at ";
+
+    // the packages of frames to leave out
+    private List<String> excludedPackages = List.of();
+
+    @Override
+    public void start() {
+        List<String> options = getOptionList();
+        if (options != null && options.size() > 1) {
+            // matched here, not by logback, which leaves out every frame that contains an option anywhere
+            excludedPackages = List.copyOf(options.subList(1, options.size()));
+            setOptionList(List.copyOf(options.subList(0, 1)));
+        }
+        super.start();
+    }
 
     @Override
     public String convert(ILoggingEvent event) {
@@ -50,6 +69,9 @@ public class SingleLineRootCauseFirstThrowableProxyConverter extends RootCauseFi
             // logback indents suppressed exceptions and their causes; only the causes of the logged exception are at the start of a line
             boolean nested = Character.isWhitespace(line.charAt(0));
             if (FRAME.matcher(trimmed).lookingAt()) {
+                if (isExcluded(trimmed)) {
+                    continue;
+                }
                 frames++;
                 if (maxFrames > 0 && frames > maxFrames) {
                     omittedFrames++;
@@ -110,6 +132,20 @@ public class SingleLineRootCauseFirstThrowableProxyConverter extends RootCauseFi
 
     private static boolean isExceptionHeader(String line) {
         return line.startsWith(CoreConstants.WRAPPED_BY) || line.startsWith(CoreConstants.SUPPRESSED) || line.startsWith(CoreConstants.CAUSED_BY);
+    }
+
+    /** Whether the class of the frame is in an excluded package: at the start of its name, or after a class loader or module name. */
+    private boolean isExcluded(String frame) {
+        if (excludedPackages.isEmpty()) {
+            return false;
+        }
+        String name = frame.substring(AT.length(), frame.indexOf('('));
+        for (String excluded : excludedPackages) {
+            if (name.startsWith(excluded) || name.contains("/" + excluded)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isLogbackMarker(String line) {

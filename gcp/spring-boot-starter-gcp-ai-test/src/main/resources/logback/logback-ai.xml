@@ -5,6 +5,8 @@
 
 	<!-- every test JVM writes its own files, <file>.<pid>.compact and <file>.<pid>.full -->
 	<define name="entur.logging.ai.pid" class="no.entur.logging.cloud.logback.logstash.test.ai.AiPidPropertyDefiner" />
+	<!-- <file>: -Dentur.logging.ai.file, or entur-logging-ai in the temp directory if it is not set or empty, as for the summary file -->
+	<define name="entur.logging.ai.files" class="no.entur.logging.cloud.logback.logstash.test.ai.AiFilePropertyDefiner" />
 
 	<!-- both files -->
 	<!-- the test running on the thread of the event, " #t17" (see AiTestThread) -->
@@ -34,7 +36,7 @@
 		nothing on the console. Included from logback-test.xml (spring-boot-autoconfigure-gcp-test) only if -Dentur.logging.ai.enabled=true.
 	-->
 	<appender name="COMPACT_FILE" class="no.entur.logging.cloud.logback.logstash.test.ai.AiFileAppender">
-		<file>${entur.logging.ai.file:-${java.io.tmpdir}/entur-logging-ai}.${entur.logging.ai.pid}.compact</file>
+		<file>${entur.logging.ai.files}.${entur.logging.ai.pid}.compact</file>
 		<!-- framework start-up/shutdown chatter below WARN, override with -Dentur.logging.ai.quiet-loggers=a.b,c.d -->
 		<filter class="no.entur.logging.cloud.logback.logstash.test.ai.compact.QuietLoggersFilter" />
 		<!-- compact file level, override with -Dentur.logging.ai.level=DEBUG -->
@@ -63,7 +65,7 @@
 
 	<!-- Drill-down: the same events unfiltered and untrimmed (all levels, whole stack traces; one event per line) in <file>.<pid>.full -->
 	<appender name="FULL_FILE" class="no.entur.logging.cloud.logback.logstash.test.ai.AiFileAppender">
-		<file>${entur.logging.ai.file:-${java.io.tmpdir}/entur-logging-ai}.${entur.logging.ai.pid}.full</file>
+		<file>${entur.logging.ai.files}.${entur.logging.ai.pid}.full</file>
 		<!-- override with -Dentur.logging.ai.full.level=INFO -->
 		<filter class="ch.qos.logback.classic.filter.ThresholdFilter">
 			<level>${entur.logging.ai.full.level:-DEBUG}</level>

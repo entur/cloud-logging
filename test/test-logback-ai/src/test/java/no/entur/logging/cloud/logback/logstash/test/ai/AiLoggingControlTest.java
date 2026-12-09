@@ -33,4 +33,37 @@ public class AiLoggingControlTest {
         appender.stop();
         assertThat(AiLoggingControl.isAiFileRunning(context)).isFalse();
     }
+
+    @Test
+    public void anEmptyFileNameIsUnsetInTheLogFilesAsInTheSummary() {
+        String before = System.getProperty(AiLoggingControl.AI_FILE_PROPERTY);
+        try {
+            String defaultFile = System.getProperty("java.io.tmpdir") + "/entur-logging-ai";
+            System.setProperty(AiLoggingControl.AI_FILE_PROPERTY, "");
+            assertThat(AiLoggingControl.aiFile()).isEqualTo(defaultFile);
+            assertThat(fileOf(new LoggerContext())).isEqualTo(defaultFile);
+
+            System.setProperty(AiLoggingControl.AI_FILE_PROPERTY, "/tmp/build/test");
+            assertThat(fileOf(new LoggerContext())).isEqualTo("/tmp/build/test");
+
+            // a property of the logger context comes first, as in logback's own lookup
+            LoggerContext context = new LoggerContext();
+            context.putProperty(AiLoggingControl.AI_FILE_PROPERTY, "/tmp/context/test");
+            assertThat(fileOf(context)).isEqualTo("/tmp/context/test");
+            context.putProperty(AiLoggingControl.AI_FILE_PROPERTY, "");
+            assertThat(fileOf(context)).isEqualTo("/tmp/build/test");
+        } finally {
+            if (before == null) {
+                System.clearProperty(AiLoggingControl.AI_FILE_PROPERTY);
+            } else {
+                System.setProperty(AiLoggingControl.AI_FILE_PROPERTY, before);
+            }
+        }
+    }
+
+    private static String fileOf(LoggerContext context) {
+        AiFilePropertyDefiner definer = new AiFilePropertyDefiner();
+        definer.setContext(context);
+        return definer.getPropertyValue();
+    }
 }

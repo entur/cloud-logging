@@ -353,4 +353,19 @@ public class Fixtures {
         public void passes() {
         }
     }
+
+    /** Runs a test plan of its own, as a test of a JUnit extension does; the plan is set by {@link AiTestExecutionListenerTest}. */
+    @Fixture
+    public static class NestedPlanFixture {
+
+        static volatile Runnable nestedPlan;
+
+        @Test
+        public void runsAPlanAndFails() {
+            logger.warn("before the nested plan");
+            nestedPlan.run();
+            logger.warn("after the nested plan");
+            assertEquals(1, 2);
+        }
+    }
 }

@@ -172,6 +172,10 @@ public class AiTestExecutionListener implements TestExecutionListener {
     // unique within the files of this JVM, whatever number of listeners and test plans
     private static final AtomicInteger TOKENS = new AtomicInteger();
 
+    // the test plans of enabled listeners which are running: a test may run a test plan of its own (with a launcher, for example to test
+    // a JUnit extension), which gets another instance of this listener; its tests are part of that test, so only the outermost plan is followed
+    private static final AtomicInteger PLANS = new AtomicInteger();
+
     /** A started test or test class. */
     private static final class Mark {
         final String uniqueId;
@@ -233,6 +237,10 @@ public class AiTestExecutionListener implements TestExecutionListener {
     private final AtomicInteger failedContainers = new AtomicInteger();
 
     private volatile boolean enabled;
+    // the test plan of this listener runs within another one (see PLANS): it is left alone
+    private volatile boolean nested;
+    // the test plan of this listener is counted in PLANS
+    private volatile boolean counted;
     private volatile TestPlan testPlan;
     private final Totals totals;
 
@@ -258,6 +266,11 @@ public class AiTestExecutionListener implements TestExecutionListener {
     public void testPlanExecutionStarted(TestPlan testPlan) {
         this.testPlan = testPlan;
         if (enabled) {
+            counted = true;
+            nested = PLANS.getAndIncrement() > 0;
+            if (nested) {
+                return;
+            }
             try {
                 // configures logging now (logback-test.xml), so that the tests which run before anything is logged have markers too
                 loggerFactory.get();
@@ -270,7 +283,7 @@ public class AiTestExecutionListener implements TestExecutionListener {
 
     @Override
     public void executionStarted(TestIdentifier identifier) {
-        if (!enabled) {
+        if (!enabled || nested) {
             return;
         }
         try {
@@ -306,7 +319,7 @@ public class AiTestExecutionListener implements TestExecutionListener {
 
     @Override
     public void executionSkipped(TestIdentifier identifier, String reason) {
-        if (!enabled) {
+        if (!enabled || nested) {
             return;
         }
         try {
@@ -322,7 +335,7 @@ public class AiTestExecutionListener implements TestExecutionListener {
 
     @Override
     public void executionFinished(TestIdentifier identifier, TestExecutionResult result) {
-        if (!enabled) {
+        if (!enabled || nested) {
             return;
         }
         try {
@@ -388,6 +401,15 @@ public class AiTestExecutionListener implements TestExecutionListener {
 
     @Override
     public void testPlanExecutionFinished(TestPlan testPlan) {
+        if (counted) {
+            counted = false;
+            PLANS.decrementAndGet();
+        }
+        if (nested) {
+            // the totals and the running tests are those of the outer plan: kept as they are
+            nested = false;
+            return;
+        }
         if (!enabled) {
             return;
         }

@@ -55,6 +55,20 @@ public class SingleLineRootCauseFirstThrowableProxyConverterTest {
     }
 
     @Test
+    public void excludedPackagesMatchTheStartOfTheClassName() {
+        Exception e = new IllegalStateException("boom");
+        e.setStackTrace(new StackTraceElement[]{
+                new StackTraceElement(null, "java.base", null, "java.util.ArrayList", "forEach", "ArrayList.java", 1),
+                new StackTraceElement("io.grpc.stub.ClientCalls", "blockingUnaryCall", "ClientCalls.java", 2),
+                new StackTraceElement("no.entur.portfolio.grpc.PortfolioService", "get", "PortfolioService.java", 3),
+                new StackTraceElement("a.App", "main", "App.java", 4)});
+
+        // the frame of the project is kept, although 'io.grpc' is in its package name; the JDK frame is left out after its module name
+        assertThat(convert(e, "full", "io.grpc", "java.util")).isEqualTo(" | java.lang.IllegalStateException: boom"
+                + " | at no.entur.portfolio.grpc.PortfolioService.get(PortfolioService.java:3) | at a.App.main(App.java:4)");
+    }
+
+    @Test
     public void controlCharactersAreEscapedInBothFiles() {
         Exception e = exception("bad\u0000value\u001b[31m", null, "a.App");
 
