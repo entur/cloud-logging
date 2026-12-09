@@ -8,14 +8,28 @@ import ch.qos.logback.core.Appender;
 import ch.qos.logback.core.status.Status;
 import ch.qos.logback.core.status.StatusUtil;
 import net.logstash.logback.encoder.CompositeJsonEncoder;
+import no.entur.logging.cloud.appender.scope.DefaultLoggingScope;
+import no.entur.logging.cloud.appender.scope.LoggingScopeAsyncAppender;
+import no.entur.logging.cloud.appender.scope.LoggingScopeFlushMode;
+import no.entur.logging.cloud.appender.scope.LoggingScopeProvider;
 import no.entur.logging.cloud.gcp.logback.logstash.StackdriverLogstashEncoder;
+import no.entur.logging.cloud.gcp.spring.ai.test.logbook.AiOndemandLogLevelLogstashLogbackSink;
 import no.entur.logging.cloud.logback.logstash.test.CompositeConsoleAsyncAppenderLogging;
 import no.entur.logging.cloud.logback.logstash.test.ai.AiCompositeConsoleAsyncAppenderLogging;
 import no.entur.logging.cloud.logback.logstash.test.ai.AiJsonEncoderAppender;
 import no.entur.logging.cloud.logback.logstash.test.junit.LogbackTestExtension;
+import no.entur.logging.cloud.logbook.MessageComposer;
+import no.entur.logging.cloud.logbook.ondemand.state.HttpMessageState;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.event.Level;
+import org.zalando.logbook.Origin;
+import org.zalando.logbook.Sink;
+import org.zalando.logbook.test.MockHttpRequest;
+import tools.jackson.databind.json.JsonMapper;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,6 +38,10 @@ import java.util.Iterator;
 import java.util.List;
 
 import static com.google.common.truth.Truth.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /** The starter's logback-test.xml with this artifact on the classpath: AI mode only with the flag. */
 public class LogbackTestXmlTest {
@@ -53,6 +71,47 @@ public class LogbackTestXmlTest {
         }
         Path compact = directory.resolve("test." + ProcessHandle.current().pid() + ".compact");
         assertThat(Files.readString(compact, StandardCharsets.UTF_8)).contains("Written to the compact file");
+    }
+
+    @Test
+    public void onlyReleasedRequestsAreValidatedAndWrittenToTheFullFile(@TempDir Path directory) throws Exception {
+        LoggerContext context = configure("true", directory);
+        JsonMapper mapper = spy(JsonMapper.builder().build());
+        try {
+            MessageComposer composer = new MessageComposer(false, false, false, true, false);
+            Sink sink = AiOndemandLogLevelLogstashLogbackSink.newBuilder()
+                    .withLogger(context.getLogger("http")).withLogLevel(Level.INFO)
+                    .withJsonFactory(mapper).withMaxSize(1024).withMaxBodySize(1024)
+                    .withValidateRequestJsonBodyWellformed(() -> () -> HttpMessageState.UNKNOWN)
+                    .withMessageComposers(composer, composer).build();
+            var async = (LoggingScopeAsyncAppender) context.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).getAppender("AI_FILE_ASYNC");
+
+            logScopedRequest(sink, async, "discarded", false);
+            verifyNoInteractions(mapper);
+            logScopedRequest(sink, async, "released", true);
+            verify(mapper).createParser(any(InputStream.class));
+        } finally {
+            context.stop();
+        }
+        String full = Files.readString(directory.resolve("test." + ProcessHandle.current().pid() + ".full"));
+        assertThat(full).doesNotContain("discarded");
+        assertThat(full).contains("body: {\"id\":\"released\"}");
+    }
+
+    private static void logScopedRequest(Sink sink, LoggingScopeAsyncAppender async, String id, boolean release) throws IOException {
+        var scope = new DefaultLoggingScope(event -> true, event -> false, LoggingScopeFlushMode.LAZY, async);
+        LoggingScopeProvider provider = () -> scope;
+        async.addScopeProvider(provider);
+        try {
+            sink.write(null, MockHttpRequest.create().withOrigin(Origin.REMOTE).withMethod("POST").withPath("/" + id)
+                    .withContentType("application/json").withBodyAsString("{\"id\":\"" + id + "\"}"));
+            if (release) {
+                scope.failure();
+            }
+            scope.write();
+        } finally {
+            async.getScopeProviders().remove(provider);
+        }
     }
 
     @Test

@@ -123,8 +123,8 @@ the token is a counter, unique within the files of a test JVM. Replace `.compact
 HTTP and gRPC request-response logging uses the machine-readable sinks, so message and JSON fields are the same as without AI mode and logging assertions behave the same.
 An HTTP call is two events, the request (`POST /api/x | ...`) and the response (`404 Not Found /api/x (in 2 ms) | ...`); the method is only in the request's message. With correlation-id tracing, both have the same `requestId` in the MDC, so a grep for a response's `requestId` value finds its request.
 The files render each event on a single line without pretty-printing or colours, `message | header: value; ... | body: <body>`, with headers and body taken from the request-response marker
-(HTTP: `AiLogLevelLogstashLogbackSink` also attaches the whole body of JSON, XML, `text/*` and form requests and responses, which JSON output does not show).
-With HTTP on-demand logging, the default AI sink still prepares the request and response markers eagerly, even for calls whose events the scope later discards. A user-provided Logbook `Sink` still takes precedence.
+(HTTP: both AI sinks attach the whole body of JSON, XML, `text/*` and form requests and responses, which JSON output does not show).
+With HTTP on-demand logging, the sink captures the body bytes while the request or response is available, but a discarded event does not incur JSON validation or decoding for the AI files. A user-provided Logbook `Sink` still takes precedence.
 As the files show the whole body, the message's note about the JSON output's body (`[truncated ~N KB]`) is left out.
 JSON bodies and JSON header values (such as rich gRPC error details) only lose the whitespace between tokens; other bodies have line breaks replaced by spaces, and binary content is replaced by `[binary, N chars]`. In the compact file only:
 

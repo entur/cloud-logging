@@ -11,6 +11,7 @@ import no.entur.logging.cloud.logbook.LogLevelLogstashLogbackSink;
 import no.entur.logging.cloud.logbook.MessageComposer;
 import no.entur.logging.cloud.logbook.RequestSingleFieldAppendingMarker;
 import no.entur.logging.cloud.logbook.ResponseSingleFieldAppendingMarker;
+import no.entur.logging.cloud.logbook.ondemand.RequestOndemandSingleFieldAppendingMarker;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Marker;
 import org.zalando.logbook.Correlation;
@@ -91,6 +92,21 @@ public class AiLogLevelLogstashLogbackSinkTest {
 
         assertThat(messages.get(0)).isEqualTo("PUT /api");
         assertThat(findBodyMarker(markers.get(0))).isNull();
+    }
+
+    @Test
+    public void ondemandSinkAttachesTheBodyToItsOwnMarker() throws IOException {
+        AiOndemandLogLevelLogstashLogbackSink ondemand = new AiOndemandLogLevelLogstashLogbackSink((marker, message) -> {
+            markers.add(marker);
+            messages.add(message);
+        }, () -> true, JsonMapper.builder().build(), null, null, 64 * 1024, 64 * 1024, new DefaultRemoteHttpMessageContextSupplier(),
+                COMPOSER, COMPOSER);
+
+        ondemand.write(null, MockHttpRequest.create().withOrigin(Origin.LOCAL).withMethod("POST").withPath("/api")
+                .withContentType("application/json").withBodyAsString("{\"a\":1}"));
+
+        assertThat(markers.get(0)).isInstanceOf(RequestOndemandSingleFieldAppendingMarker.class);
+        assertThat(findBodyMarker(markers.get(0)).getBody()).isEqualTo("{\"a\":1}");
     }
 
     @Test
