@@ -45,8 +45,9 @@ public class DefaultGrpcPayloadJsonMapper implements GrpcPayloadJsonMapper {
 
     @Override
     public boolean isDeferrable(MessageOrBuilder m) {
-        // too large messages are not mapped to JSON, so map them right away (to a short description) and release them
-        return !(m instanceof AbstractMessage am && isTooLarge(am, am.getSerializedSize()));
+        // too large messages are not mapped to JSON, so map them right away (to a short description) and release them.
+        // Messages of unknown size (not AbstractMessage) cannot be bounded, so map those right away too.
+        return m instanceof AbstractMessage am && !isTooLarge(am, am.getSerializedSize());
     }
 
     /**

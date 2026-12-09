@@ -8,6 +8,7 @@ import ch.qos.logback.core.read.ListAppender;
 import com.google.protobuf.Any;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.InvalidProtocolBufferException;
+import com.google.protobuf.Message;
 import com.google.protobuf.util.JsonFormat;
 import no.entur.logging.cloud.rr.grpc.filter.NoneGrpcBodyFilter;
 import org.entur.oidc.grpc.test.GreetingRequest;
@@ -23,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 
 import static com.google.common.truth.Truth.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
 
 /**
  * The mapper might run on the async appender's worker thread, where logging could hang the application, so it must never log.
@@ -77,6 +79,15 @@ public class DefaultGrpcPayloadJsonMapperTest {
         assertThat(jsonLimited.map(large, NoneGrpcBodyFilter.getInstance())).contains("Omitted binary message size");
 
         assertThat(appender.list).isEmpty();
+    }
+
+    @Test
+    public void defersOnlyMessagesOfBoundedSize() {
+        assertThat(mapper.isDeferrable(GreetingRequest.newBuilder().setMessage("small").build())).isTrue();
+        assertThat(mapper.isDeferrable(GreetingRequest.newBuilder().setMessage("x".repeat(2000)).build())).isFalse();
+
+        // size cannot be bounded
+        assertThat(mapper.isDeferrable(mock(Message.class))).isFalse();
     }
 
     @Test

@@ -214,7 +214,7 @@ Also create your own beans for
 
  * `JsonFormat.TypeRegistry`
  * `GrpcStatusMapper`
-* `GrpcPayloadJsonMapper` (bodies are only converted later if it implements `isDeferrable(..)`; its log statements are dropped while it converts a body later, see the note above)
+* `GrpcPayloadJsonMapper` (bodies are only converted later if it implements `isDeferrable(..)`; it must not log while it converts a body later, see the note above)
 * `GrpcMetadataJsonMapper`
 * `GrpcClientLoggingFilters`
 
