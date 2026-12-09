@@ -1,6 +1,5 @@
 package no.entur.logging.cloud.rr.grpc;
 
-import ch.qos.logback.classic.LoggerContext;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.MessageOrBuilder;
 import com.google.protobuf.util.JsonFormat;
@@ -9,7 +8,6 @@ import io.grpc.ManagedChannelBuilder;
 import io.grpc.Server;
 import io.grpc.ServerBuilder;
 import net.logstash.logback.marker.LogstashMarker;
-import no.entur.logging.cloud.appender.SuppressLoggingTurboFilter;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilter;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcClientLoggingFilters;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters;
@@ -30,7 +28,6 @@ import org.entur.oidc.grpc.test.GreetingRequest;
 import org.entur.oidc.grpc.test.GreetingResponse;
 import org.entur.oidc.grpc.test.GreetingServiceGrpc;
 import org.junit.jupiter.api.Test;
-import org.slf4j.LoggerFactory;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.core.json.JsonFactory;
 
@@ -268,33 +265,6 @@ public class DeferredBodyMappingTest {
 
 	private static ExecutorService newEncoderThread() {
 		return Executors.newSingleThreadExecutor(r -> new Thread(r, ENCODER_THREAD_NAME));
-	}
-
-	@Test
-	public void registersSuppressLoggingTurboFilterOnlyIfBodyMappingIsDeferred() {
-		LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
-		GrpcPayloadJsonMapper payloadJsonMapper = new DefaultGrpcPayloadJsonMapper(printer, 64 * 1024, 32 * 1024);
-		GrpcMetadataJsonMapper metadataJsonMapper = new DefaultMetadataJsonMapper(new JsonPrinterStatusMapper(printer), new HashMap<>());
-
-		context.getTurboFilterList().removeIf(SuppressLoggingTurboFilter.class::isInstance);
-		try {
-			GrpcLoggingServerInterceptor.newBuilder().withPayloadJsonMapper(payloadJsonMapper).withMetadataJsonMapper(metadataJsonMapper)
-					.withSink(sink).withFilters(GrpcServerLoggingFilters.classic()).build();
-			GrpcLoggingClientInterceptor.newBuilder().withPayloadJsonMapper(payloadJsonMapper).withMetadataJsonMapper(metadataJsonMapper)
-					.withSink(sink).withFilters(GrpcClientLoggingFilters.classic()).build();
-			assertThat(SuppressLoggingTurboFilter.isRegistered(context)).isFalse();
-
-			GrpcLoggingServerInterceptor.newBuilder().withPayloadJsonMapper(payloadJsonMapper).withMetadataJsonMapper(metadataJsonMapper)
-					.withSink(sink).withFilters(GrpcServerLoggingFilters.classic()).withDeferredBodyMapping(true).build();
-			assertThat(SuppressLoggingTurboFilter.isRegistered(context)).isTrue();
-
-			context.getTurboFilterList().removeIf(SuppressLoggingTurboFilter.class::isInstance);
-			GrpcLoggingClientInterceptor.newBuilder().withPayloadJsonMapper(payloadJsonMapper).withMetadataJsonMapper(metadataJsonMapper)
-					.withSink(sink).withFilters(GrpcClientLoggingFilters.classic()).withDeferBodyMappingToEncoder(true).build();
-			assertThat(SuppressLoggingTurboFilter.isRegistered(context)).isTrue();
-		} finally {
-			context.getTurboFilterList().removeIf(SuppressLoggingTurboFilter.class::isInstance);
-		}
 	}
 
 	private void call(boolean deferredBodyMapping) throws Exception {

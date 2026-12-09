@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 
 import java.util.HashMap;
 
@@ -59,6 +60,12 @@ public class RequestResponseGrpcAutoConfiguration extends AbstractRequestRespons
             return grpcLoggingCloudProperties.getMaxSize();
         }
         return Math.min(grpcLoggingCloudProperties.getMaxSize(), maxSize);
+    }
+
+    // static, as bean post-processors must be created before the beans they process
+    @Bean
+    public static SuppressLoggingGrpcPayloadJsonMapperPostProcessor suppressLoggingGrpcPayloadJsonMapperPostProcessor(Environment environment) {
+        return new SuppressLoggingGrpcPayloadJsonMapperPostProcessor(environment);
     }
 
     @Bean

@@ -1,5 +1,6 @@
 
 dependencies {
+    api project(':appender-spi')
     api("org.slf4j:slf4j-api")
     api ("ch.qos.logback:logback-classic")
     api ("ch.qos.logback:logback-core")

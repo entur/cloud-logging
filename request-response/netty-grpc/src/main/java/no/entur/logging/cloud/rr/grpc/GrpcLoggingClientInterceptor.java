@@ -40,7 +40,6 @@ import no.entur.logging.cloud.rr.grpc.filter.GrpcLogFilter;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcMetadataFilter;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcMetadataJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonMapper;
-import no.entur.logging.cloud.appender.SuppressLoggingTurboFilter;
 import no.entur.logging.cloud.rr.grpc.message.GrpcConnect;
 import no.entur.logging.cloud.rr.grpc.message.GrpcDisconnect;
 import no.entur.logging.cloud.rr.grpc.message.GrpcPayload;
@@ -111,8 +110,8 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 		 * on another thread than the one which handles the call, so a custom mapper or body filter must not depend on that
 		 * thread's state, such as the MDC, the gRPC {@code Context} or other ThreadLocals.
 		 * <br><br>
-		 * If true, the interceptor registers {@linkplain SuppressLoggingTurboFilter} with Logback, which drops the log statements
-		 * a mapper or body filter makes while mapping a deferred body.
+		 * Log statements which a mapper or body filter makes while mapping a deferred body are dropped by the Spring Boot autoconfiguration (which
+		 * decorates the mapper with a logging guard); without it, add such a guard yourself.
 		 *
 		 * @param deferredBodyMapping true if mapping should be deferred
 		 * @return this builder
@@ -134,8 +133,8 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 		 * <br><br>
 		 * If true, a custom {@linkplain GrpcPayloadJsonMapper} or body filter runs on the async appender's worker thread, which is
 		 * the only thread emptying the log queue. Logging there while the queue is full would block the worker for good, and then
-		 * every thread which logs, so <b>log statements made while mapping a deferred body are dropped</b>, see
-		 * {@linkplain SuppressLoggingTurboFilter}.
+		 * every thread which logs, so log statements made while mapping a deferred body should be dropped, as the Spring Boot
+		 * autoconfiguration does.
 		 *
 		 * @param deferBodyMappingToEncoder true if mapping should be left to the encoder
 		 * @return this builder
@@ -186,10 +185,6 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 		// leaving mapping to the encoder implies deferring it
 		this.deferredBodyMapping = deferredBodyMapping || deferBodyMappingToEncoder;
 		this.deferBodyMappingToEncoder = deferBodyMappingToEncoder;
-		if (this.deferredBodyMapping) {
-			// drop log statements which the mapper or body filter makes while mapping a deferred body, see GrpcPayload
-			SuppressLoggingTurboFilter.register();
-		}
 	}
 
 	@Override

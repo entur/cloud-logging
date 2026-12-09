@@ -208,7 +208,7 @@ The body is then converted when the log statement is encoded, which with the sta
 > [!NOTE]
 > Whenever bodies are converted later (with on-demand logging, or with `defer-body-mapping-to-encoder=true`), a custom `GrpcPayloadJsonMapper` or body filter
 > * might run on another thread than the one which handles the call, so it must not depend on that thread's state, such as the MDC, the gRPC `Context` or other ThreadLocals.
-> * has its log statements dropped while it converts a body. With `defer-body-mapping-to-encoder=true` it runs on the async appender's worker thread, which is the only thread emptying the log queue; logging there while the queue is full would make the worker wait forever for space, and soon every thread which logs would block too, i.e. the application would hang. The interceptors drop them with `SuppressLoggingTurboFilter`, which they only register with Logback when bodies are converted later.
+> * has its log statements dropped while it converts a body. With `defer-body-mapping-to-encoder=true` it runs on the async appender's worker thread, which is the only thread emptying the log queue; logging there while the queue is full would make the worker wait forever for space, and soon every thread which logs would block too, i.e. the application would hang. The Spring Boot autoconfiguration drops them: when bodies are converted later, it registers `SuppressLoggingTurboFilter` with Logback and wraps the `GrpcPayloadJsonMapper` bean (custom ones too) in a `SuppressLoggingGrpcPayloadJsonMapper`. If you create the interceptors yourself, do the same.
 
 Also create your own beans for 
 
