@@ -27,10 +27,7 @@ public class SuppressLoggingTurboFilterTest {
     public void addFilter() {
         context.setMDCAdapter(new LogbackMDCAdapter());
 
-        SuppressLoggingTurboFilter filter = new SuppressLoggingTurboFilter();
-        filter.setContext(context);
-        filter.start();
-        context.addTurboFilter(filter);
+        SuppressLoggingTurboFilter.register(context);
     }
 
     @AfterEach
@@ -57,6 +54,33 @@ public class SuppressLoggingTurboFilterTest {
 
         assertThat(SuppressLoggingTurboFilter.isSuppressed()).isFalse();
         assertThat(appender.list.stream().map(ILoggingEvent::getFormattedMessage).toList()).containsExactly("before", "after").inOrder();
+    }
+
+    @Test
+    public void registersOnce() {
+        SuppressLoggingTurboFilter.register(context);
+
+        assertThat(context.getTurboFilterList()).hasSize(1);
+        assertThat(SuppressLoggingTurboFilter.isRegistered(context)).isTrue();
+    }
+
+    @Test
+    public void doesNotDropLogStatementsUnlessRegistered() {
+        LoggerContext unregistered = new LoggerContext();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.setContext(unregistered);
+        appender.start();
+        Logger unregisteredLogger = unregistered.getLogger("test");
+        unregisteredLogger.addAppender(appender);
+
+        boolean suppressed = SuppressLoggingTurboFilter.suppress();
+        try {
+            unregisteredLogger.info("while suppressed");
+        } finally {
+            SuppressLoggingTurboFilter.restore(suppressed);
+        }
+
+        assertThat(appender.list).hasSize(1);
     }
 
     @Test
