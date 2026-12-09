@@ -53,7 +53,7 @@ public class AiFileAppender extends FileAppender<ILoggingEvent> {
         if (!isStarted()) {
             return;
         }
-        AiLoggingControl.aiFileStarted();
+        AiLoggingControl.aiFileStarted(this);
         if (STARTED.add(getFile())) {
             String line = "---- JVM pid " + ProcessHandle.current().pid()
                     + " started " + LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS)
@@ -61,6 +61,12 @@ public class AiFileAppender extends FileAppender<ILoggingEvent> {
             writeLine(line);
         }
         pendingTestStarts = skipEmptyTests ? PENDING_TEST_STARTS.computeIfAbsent(normalize(getFile()), file -> Collections.synchronizedMap(new LinkedHashMap<>())) : null;
+    }
+
+    @Override
+    public void stop() {
+        AiLoggingControl.aiFileStopped(this);
+        super.stop();
     }
 
     /**

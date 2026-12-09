@@ -261,9 +261,9 @@ public final class AiTestEvents {
         return builder.toString();
     }
 
-    private static IThrowableProxy rootCause(IThrowableProxy root) {
-        // bounded, as a cause chain can be circular
-        for (int i = 0; i < 100 && root != null && root.getCause() != null && root.getCause() != root; i++) {
+    static IThrowableProxy rootCause(IThrowableProxy root) {
+        // logback ends a circular cause chain with a proxy marked cyclic (which has no cause): the root cause is the one before it
+        while (root != null && root.getCause() != null && !root.getCause().isCyclic()) {
             root = root.getCause();
         }
         return root;

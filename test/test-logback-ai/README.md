@@ -86,23 +86,34 @@ else
 fi
 status=$?
 echo "exit code $status"
+build_errors() {
+  grep -E -A2 '^\[ERROR\]|What went wrong|error:|^e: ' "$L/test.out" | grep -v '^--$' | cut -c1-300 | head -30 | grep . ||
+    grep -v '^WARNING: ' "$L/test.out" | tail -20 | cut -c1-300
+}
+# the count line of a test JVM in which no test failed
+ok=': [0-9]+ tests, 0 failed, [0-9]+ aborted, [0-9]+ skipped ----$'
 if [ -s "$L/test.summary" ]; then
   head -60 "$L/test.summary"
   lines=$(wc -l < "$L/test.summary")
   if [ "$lines" -gt 60 ]; then
     echo "... $((lines - 60)) more lines in $L/test.summary"
     # the count lines of the test JVMs further down: those with failures in full, the others counted
-    ok=': [0-9]+ tests, 0 failed, [0-9]+ aborted, [0-9]+ skipped ----$'
     failed=$(tail -n +61 "$L/test.summary" | grep '^---- JVM ' | grep -v -E "$ok")
     passed=$(tail -n +61 "$L/test.summary" | grep '^---- JVM ' | grep -c -E "$ok")
     n=$(printf '%s' "$failed" | grep -c '^')
     [ "$n$passed" = 00 ] || echo "test JVMs further down: $n with failures, $passed in which no test failed${failed:+:}"
     [ -z "$failed" ] || printf '%s\n' "$failed"
   fi
+  # failed, but not (only) because of the tests in the summary: for example a module which does not compile after modules whose
+  # tests ran, or a test JVM which crashed (it writes no block)
+  if [ "$status" -ne 0 ] && { ! grep '^---- JVM ' "$L/test.summary" | grep -q -v -E "$ok" ||
+       grep -q -E '^\[ERROR\] COMPILATION ERROR|: error: |^e: ' "$L/test.out"; }; then
+    echo "the build failed outside the tests in the summary. From $L/test.out:"
+    build_errors
+  fi
 else
   echo "no test summary: no tests ran (or none matched), the build is broken, or spring-boot-starter-gcp-ai-test is not on the test classpath. From $L/test.out:"
-  grep -E -A2 '^\[ERROR\]|What went wrong|error:|^e: ' "$L/test.out" | grep -v '^--$' | cut -c1-300 | head -30 | grep . ||
-    grep -v '^WARNING: ' "$L/test.out" | tail -20 | cut -c1-300
+  build_errors
 fi
 exit $status
 ```
@@ -111,7 +122,8 @@ exit $status
   tests pass. Agents which filter quiet Maven output themselves (`mvn -q test | tail`) see no result on success, and often run the whole
   suite again to be sure.
 - **Never silent:** without a summary (no tests ran or none matched, a broken build, the AI-mode artifact missing) it says so and prints the
-  errors from the build output.
+  errors from the build output. It also prints them when the build failed but the summary has no failed test, or when a module did not
+  compile: for example a module which does not compile after other modules' tests ran, or a test JVM which crashed (it leaves no block).
 - **Long summaries:** it prints the first 60 lines of the summary, then how many lines are left. Each test JVM appends its own block, and
   in a build with many modules the first blocks can fill those lines. So it then also prints the count line of each test JVM further down
   which had failures, and how many others there are: `test JVMs further down: 1 with failures, 12 in which no test failed:`.

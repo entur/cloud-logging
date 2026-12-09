@@ -23,18 +23,28 @@ public final class AiFiles {
     private AiFiles() {
     }
 
+    /** Restricts the permissions of an existing file to the owner. */
+    interface OwnerOnly {
+        void restrict(Path path) throws IOException;
+    }
+
     /** See {@link #createOwnerOnly(Path, Predicate)}. */
     public static void createOwnerOnly(Path path) throws IOException {
         createOwnerOnly(path, AiFiles::isOwnedByThisUser);
     }
 
+    /** See {@link #createOwnerOnly(Path, Predicate, OwnerOnly)}. */
+    static void createOwnerOnly(Path path, Predicate<Path> ownedByThisUser) throws IOException {
+        createOwnerOnly(path, ownedByThisUser, file -> Files.setPosixFilePermissions(file, OWNER_ONLY));
+    }
+
     /**
      * Creates the file readable by the owner only, or makes an existing file of this user so.
      *
-     * @throws IOException if the file is a symbolic link, belongs to another user (it could be readable by others) or cannot be
-     *                     created (then with a cause)
+     * @throws IOException if the file is a symbolic link, belongs to another user (it could be readable by others), is not a regular
+     *                     file, cannot be made readable by the owner only, or cannot be created (then with a cause)
      */
-    static void createOwnerOnly(Path path, Predicate<Path> ownedByThisUser) throws IOException {
+    static void createOwnerOnly(Path path, Predicate<Path> ownedByThisUser, OwnerOnly ownerOnly) throws IOException {
         boolean posix = path.getFileSystem().supportedFileAttributeViews().contains("posix");
         try {
             Path parent = path.toAbsolutePath().getParent();
@@ -58,11 +68,21 @@ public final class AiFiles {
         if (posix && !ownedByThisUser.test(path)) {
             throw new IOException("Not writing to " + path + ": it belongs to another user");
         }
-        if (posix && Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+        if (posix) {
+            if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+                throw new IOException("Not writing to " + path + ": it is not a regular file");
+            }
+            // the file may be readable by others (for example written by an earlier version): never write to it unless it is not
+            Set<PosixFilePermission> permissions;
             try {
-                Files.setPosixFilePermissions(path, OWNER_ONLY);
+                ownerOnly.restrict(path);
+                permissions = Files.getPosixFilePermissions(path, LinkOption.NOFOLLOW_LINKS);
             } catch (IOException | RuntimeException e) {
-                // not the owner
+                throw new IOException("Not writing to " + path + ": unable to make it readable by the owner only", e);
+            }
+            if (!OWNER_ONLY.containsAll(permissions)) {
+                throw new IOException("Not writing to " + path + ": unable to make it readable by the owner only, its permissions are "
+                        + PosixFilePermissions.toString(permissions));
             }
         }
     }

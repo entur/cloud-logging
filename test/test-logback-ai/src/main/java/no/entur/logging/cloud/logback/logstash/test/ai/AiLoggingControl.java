@@ -1,5 +1,10 @@
 package no.entur.logging.cloud.logback.logstash.test.ai;
 
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+import org.slf4j.LoggerFactory;
+
 /**
  * AI mode: compact test logging (written to file) meant for AI tooling. The settings of the compact file are in {@code CompactSettings}.
  */
@@ -30,19 +35,35 @@ public class AiLoggingControl {
         return aiFile() + "." + ProcessHandle.current().pid();
     }
 
-    private static volatile boolean aiFilesStarted;
+    // the AI file appenders which are running now
+    private static final Set<AiFileAppender> RUNNING = ConcurrentHashMap.newKeySet();
 
     /**
-     * True if AI mode is enabled and the AI log files are written, i.e. the starter's <code>logback-test.xml</code> included
-     * <code>logback-ai.xml</code> (a project's own <code>logback-test.xml</code> may shadow it). Request-response logging only switches
-     * to the AI sinks then, so that the human-readable console output is kept otherwise.
+     * True if AI mode is enabled and the AI log files are written now by the logging of this JVM (the SLF4J logger context), i.e. the
+     * starter's <code>logback-test.xml</code> included <code>logback-ai.xml</code> (a project's own <code>logback-test.xml</code> may
+     * shadow it), and logging was not configured again without them since (for example by Spring Boot with <code>logging.config</code>).
+     * Request-response logging only switches to the AI sinks then, so that the human-readable console output is kept otherwise.
      */
     public static boolean isAiActive() {
-        return aiFilesStarted && isAiEnabled();
+        return isAiEnabled() && isAiFileRunning(LoggerFactory.getILoggerFactory());
     }
 
-    static void aiFileStarted() {
-        aiFilesStarted = true;
+    /** True if an AI file appender of the logger context is running. */
+    static boolean isAiFileRunning(Object loggerContext) {
+        for (AiFileAppender appender : RUNNING) {
+            if (appender.getContext() == loggerContext) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static void aiFileStarted(AiFileAppender appender) {
+        RUNNING.add(appender);
+    }
+
+    static void aiFileStopped(AiFileAppender appender) {
+        RUNNING.remove(appender);
     }
 
     /**

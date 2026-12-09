@@ -1,5 +1,6 @@
 package no.entur.logging.cloud.logback.logstash.test.ai;
 
+import ch.qos.logback.classic.spi.ThrowableProxy;
 import static com.google.common.truth.Truth.assertThat;
 
 import org.junit.jupiter.api.Test;
@@ -42,5 +43,19 @@ public class AiTestEventsTest {
         assertThat(AiTestEvents.callerFrameOf(new StackTraceElement[] { thrower, other, caller }, "com.example.Cache")).isEqualTo(caller);
         assertThat(AiTestEvents.callerFrameOf(new StackTraceElement[] { thrower, other }, "com.example.Cache")).isNull();
         assertThat(AiTestEvents.callerFrameOf(frames, null)).isNull();
+    }
+
+    @Test
+    public void theRootCauseOfDeepAndCircularCauseChains() {
+        Exception deep = new IllegalStateException("root");
+        for (int i = 0; i < 150; i++) {
+            deep = new IllegalStateException("cause " + i, deep);
+        }
+        assertThat(AiTestEvents.rootCause(new ThrowableProxy(deep)).getMessage()).isEqualTo("root");
+
+        Exception a = new IllegalStateException("a");
+        Exception b = new IllegalStateException("b", a);
+        a.initCause(b);
+        assertThat(AiTestEvents.rootCause(new ThrowableProxy(b)).getMessage()).isEqualTo("a");
     }
 }

@@ -454,4 +454,18 @@ public class AiTestExecutionListenerTest {
 
         assertThat(Files.exists(Path.of(file + ".summary"))).isFalse();
     }
+
+    @Test
+    public void theRootCauseOfDeepAndCircularCauseChains() {
+        Exception deep = new IllegalStateException("root");
+        for (int i = 0; i < 150; i++) {
+            deep = new IllegalStateException("cause " + i, deep);
+        }
+        assertThat(AiTestExecutionListener.rootCause(deep).getMessage()).isEqualTo("root");
+
+        Exception a = new IllegalStateException("a");
+        Exception b = new IllegalStateException("b", a);
+        a.initCause(b);
+        assertThat(AiTestExecutionListener.rootCause(b).getMessage()).isEqualTo("a");
+    }
 }

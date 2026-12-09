@@ -28,16 +28,18 @@ public class FullThrowableProxyConverter extends ThrowableProxyConverter {
             return "";
         }
         StringBuilder builder = new StringBuilder(2048);
-        append(builder, throwable, null, 0);
+        append(builder, throwable, null);
         return builder.toString();
     }
 
-    private static void append(StringBuilder builder, IThrowableProxy throwable, String prefix, int depth) {
+    private static void append(StringBuilder builder, IThrowableProxy throwable, String prefix) {
         builder.append(SEPARATOR);
         if (prefix != null) {
             builder.append(prefix);
         }
-        if (throwable.isCyclic() || depth > 100) {
+        // logback ends a circular chain with a proxy marked cyclic, which has no cause, so the recursion ends; however deep a chain
+        // is, it is written whole, as in %ex
+        if (throwable.isCyclic()) {
             builder.append("[CIRCULAR REFERENCE: ").append(throwable.getClassName()).append(']');
             return;
         }
@@ -60,11 +62,11 @@ public class FullThrowableProxyConverter extends ThrowableProxyConverter {
         IThrowableProxy[] suppressed = throwable.getSuppressed();
         if (suppressed != null) {
             for (IThrowableProxy s : suppressed) {
-                append(builder, s, "Suppressed: ", depth + 1);
+                append(builder, s, "Suppressed: ");
             }
         }
         if (throwable.getCause() != null) {
-            append(builder, throwable.getCause(), "Caused by: ", depth + 1);
+            append(builder, throwable.getCause(), "Caused by: ");
         }
     }
 }

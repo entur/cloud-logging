@@ -66,4 +66,40 @@ public class FullThrowableProxyConverterTest {
         assertThat(trace).startsWith(" | java.lang.IllegalStateException: first line second line | at ");
         assertThat(trace).doesNotContain("\n");
     }
+
+    @Test
+    public void deepCauseChainsAreWrittenWhole() {
+        Exception exception = thrown("root of 150", null);
+        for (int i = 149; i >= 1; i--) {
+            exception = thrown("cause " + i, exception);
+        }
+        LoggerContext context = new LoggerContext();
+        FullThrowableProxyConverter converter = new FullThrowableProxyConverter();
+        converter.setContext(context);
+        converter.start();
+        LoggingEvent event = new LoggingEvent("f", context.getLogger("x"), Level.ERROR, "m", exception, null);
+
+        String trace = converter.convert(event);
+
+        assertThat(trace).isEqualTo(expected(context, event));
+        assertThat(trace).contains(" | Caused by: java.lang.IllegalStateException: root of 150 | at ");
+        assertThat(trace).doesNotContain("CIRCULAR");
+    }
+
+    @Test
+    public void circularCauseChainsEnd() {
+        Exception a = new IllegalStateException("a");
+        Exception b = new IllegalStateException("b", a);
+        a.initCause(b);
+        LoggerContext context = new LoggerContext();
+        FullThrowableProxyConverter converter = new FullThrowableProxyConverter();
+        converter.setContext(context);
+        converter.start();
+
+        String trace = converter.convert(new LoggingEvent("f", context.getLogger("x"), Level.ERROR, "m", b, null));
+
+        assertThat(trace).startsWith(" | java.lang.IllegalStateException: b | ");
+        assertThat(trace).contains(" | Caused by: java.lang.IllegalStateException: a | ");
+        assertThat(trace).endsWith(" | Caused by: [CIRCULAR REFERENCE: java.lang.IllegalStateException]");
+    }
 }

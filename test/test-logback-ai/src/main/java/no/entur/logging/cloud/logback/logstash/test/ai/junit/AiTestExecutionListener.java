@@ -8,9 +8,11 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -825,11 +827,16 @@ public class AiTestExecutionListener implements TestExecutionListener {
         return frame == null ? null : frame.toString();
     }
 
-    private static Throwable rootCause(Throwable throwable) {
+    static Throwable rootCause(Throwable throwable) {
+        // a cause chain can be circular: the root cause is the last one before a cause seen already
+        Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         Throwable root = throwable;
-        // bounded, as a cause chain can be circular
-        for (int i = 0; i < 100 && root != null && root.getCause() != null && root.getCause() != root; i++) {
-            root = root.getCause();
+        while (root != null && seen.add(root)) {
+            Throwable cause = root.getCause();
+            if (cause == null || seen.contains(cause)) {
+                break;
+            }
+            root = cause;
         }
         return root;
     }

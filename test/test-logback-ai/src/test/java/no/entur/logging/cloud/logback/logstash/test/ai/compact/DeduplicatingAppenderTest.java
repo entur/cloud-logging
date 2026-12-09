@@ -117,4 +117,33 @@ public class DeduplicatingAppenderTest {
 
         assertThat(collector.lines.stream().anyMatch(l -> l.startsWith("WARN repeated 2 more times, 3 in total (first #") && l.endsWith(": a"))).isTrue();
     }
+
+    @Test
+    public void longMessagesAreKeptApartByTheirWholeTextButNotKept() {
+        LoggerContext context = new LoggerContext();
+        Collector collector = new Collector();
+        collector.setContext(context);
+        collector.start();
+        DeduplicatingAppender dedup = new DeduplicatingAppender();
+        dedup.setContext(context);
+        dedup.addAppender(collector);
+        dedup.start();
+        Logger logger = context.getLogger("test");
+        String start = "x".repeat(100_000);
+
+        ch.qos.logback.classic.spi.LoggingEvent a = new ch.qos.logback.classic.spi.LoggingEvent(Logger.class.getName(), logger, Level.WARN, start + "a", null, null);
+        ch.qos.logback.classic.spi.LoggingEvent b = new ch.qos.logback.classic.spi.LoggingEvent(Logger.class.getName(), logger, Level.WARN, start + "b", null, null);
+        dedup.doAppend(a);
+        dedup.doAppend(b);
+        dedup.doAppend(new ch.qos.logback.classic.spi.LoggingEvent(Logger.class.getName(), logger, Level.WARN, start + "a", null, null));
+        dedup.stop();
+
+        // differ only after the start which an entry keeps
+        assertThat(collector.lines.stream().filter(l -> l.startsWith("WARN xxx")).count()).isEqualTo(2);
+        assertThat(collector.lines.stream().filter(l -> l.startsWith("WARN repeated 1 more times, 2 in total")).count()).isEqualTo(1);
+
+        String key = DeduplicatingAppender.key(a);
+        assertThat(key.length()).isLessThan(DeduplicatingAppender.MAX_KEY_LENGTH + 100);
+        assertThat(key).isNotEqualTo(DeduplicatingAppender.key(b));
+    }
 }

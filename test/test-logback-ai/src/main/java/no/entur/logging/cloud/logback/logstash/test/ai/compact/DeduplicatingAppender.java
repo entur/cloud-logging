@@ -12,6 +12,11 @@ import no.entur.logging.cloud.logback.logstash.test.ai.common.AiEventId;
 import no.entur.logging.cloud.logback.logstash.test.ai.common.AiLevelConverter;
 import no.entur.logging.cloud.logback.logstash.test.ai.common.AiText;
 
+import java.nio.CharBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -24,12 +29,15 @@ import java.util.Map;
  * Events are identical if level (including the DevOpsLogger error severity, see {@link AiLevelConverter}), logger, message and root
  * cause (if there is an exception) are equal.
  * Memory is bounded: at most {@link #setMaxEntries(int) maxEntries} small entries are kept (least recently used evicted,
- * summary written first, so no counts are lost). Lower levels are always forwarded.
+ * summary written first, so no counts are lost); for a long message, an entry keeps its start and a SHA-256 hash of the whole. Lower levels are always forwarded.
  * Disable with <code>-Dentur.logging.ai.dedupe=false</code>.
  */
 public class DeduplicatingAppender extends ForwardingAppender {
 
     private static final int MAX_SUMMARY_MESSAGE = 200;
+
+    // longer keys are replaced by their start, length and hash, so that the entries do not keep whole long messages
+    static final int MAX_KEY_LENGTH = 1024;
 
     private static class Entry {
         final Level level;
@@ -121,14 +129,23 @@ public class DeduplicatingAppender extends ForwardingAppender {
         entry.suppressed = 0;
     }
 
-    private static String key(ILoggingEvent event) {
+    static String key(ILoggingEvent event) {
         StringBuilder key = new StringBuilder().append(AiLevelConverter.levelOf(event)).append('|').append(event.getLoggerName()).append('|')
                 .append(event.getFormattedMessage());
         IThrowableProxy root = rootCause(event.getThrowableProxy());
         if (root != null) {
             key.append('|').append(root.getClassName()).append(':').append(root.getMessage());
         }
-        return key.toString();
+        if (key.length() <= MAX_KEY_LENGTH) {
+            return key.toString();
+        }
+        try {
+            MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
+            sha256.update(StandardCharsets.UTF_8.encode(CharBuffer.wrap(key)));
+            return key.substring(0, MAX_KEY_LENGTH) + '|' + key.length() + '|' + HexFormat.of().formatHex(sha256.digest());
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e); // every Java platform has SHA-256
+        }
     }
 
     private static String describe(ILoggingEvent event) {
