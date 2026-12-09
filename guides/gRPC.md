@@ -203,15 +203,16 @@ Message bodies are converted to JSON on the thread which handles the call. To in
 entur.logging.request-response.grpc.defer-body-mapping-to-encoder=true
 ```
 
-The body is then converted when the log statement is encoded, which with the starters' appender setup is on the async appender's (single) worker thread. This takes the protobuf-to-JSON conversion off the thread which handles the call. The interceptors keep a reference to the protobuf message until then; see [on-demand logging](#optional-on-demand-logging) for why that is safe. Each body is converted at most once.
+The body is then converted when the log statement is encoded, which with the starters' appender setup is on the async appender's (single) worker thread. This takes the protobuf-to-JSON conversion off the thread which handles the call. The interceptors keep a reference to the protobuf message until then; see [on-demand logging](#optional-on-demand-logging) for why that is safe. Each body is converted at most once. Capacity is not a concern: one thread converts roughly 200 MB of JSON per second (about 5 µs per KB for typical messages, measured on a developer machine), far more than the log pipeline can ship.
 
-With this enabled, a custom `GrpcPayloadJsonMapper` or body filter must not log: logging on the async appender's worker thread while its queue is full blocks the worker, which is the only thread emptying the queue.
+> [!WARNING]
+> With `defer-body-mapping-to-encoder=true`, a custom `GrpcPayloadJsonMapper` or body filter must not log, nor call code which logs. It then runs on the async appender's worker thread, which is the only thread emptying the log queue. If it logs while the queue is full, the worker waits forever for space, and soon every thread which logs blocks too, i.e. the application hangs. This only happens under load, so tests are unlikely to catch it.
 
 Also create your own beans for 
 
  * `JsonFormat.TypeRegistry`
  * `GrpcStatusMapper`
-* `GrpcPayloadJsonMapper`
+* `GrpcPayloadJsonMapper` (must not log if `defer-body-mapping-to-encoder` is enabled, see the warning above)
 * `GrpcMetadataJsonMapper`
 * `GrpcClientLoggingFilters`
 

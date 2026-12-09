@@ -103,8 +103,9 @@ public class GrpcLoggingServerInterceptor implements ServerInterceptor {
          * If false (the default) and mapping is deferred, a body is mapped as soon as the log statement is known to be written,
          * i.e. when the on-demand logging appender post-processes it, on the thread which logs or flushes the on-demand logging scope.
          * <br><br>
-         * If true, a custom {@linkplain GrpcPayloadJsonMapper} or body filter must not log: logging on the async appender's
-         * worker thread while the appender's queue is full blocks the worker, which is the only thread emptying the queue.
+         * <b>If true, a custom {@linkplain GrpcPayloadJsonMapper} or body filter must not log</b>, nor call code which logs: it then
+         * runs on the async appender's worker thread, which is the only thread emptying the log queue. Logging there while the
+         * queue is full blocks the worker for good, and then every thread which logs.
          *
          * @param deferBodyMappingToEncoder true if mapping should be left to the encoder
          * @return this builder
