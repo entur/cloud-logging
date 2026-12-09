@@ -67,9 +67,9 @@ ext {
     // Remove once springBootVersion manages these (or newer) versions.
     jacksonBomVersion = '3.3.0'
 
-    // Override the logback version from the Spring Boot BOM. Requires >= 1.6.6, which makes
-    // AsyncAppenderBase.put(..) protected so that it can be called from subclasses.
-    logbackVersion = '1.6.6'
+    // Minimum logback version (not an exact pin; Spring Boot 4.2.0 already manages 1.6.6).
+    // 1.6.6 makes AsyncAppenderBase.put(..) protected so that it can be called from subclasses.
+    logbackMinVersion = '1.6.6'
 }
 
 // Split projects into buildable: examples and libraries. 
@@ -110,8 +110,8 @@ configure(exampleProjects()) {
         implementation platform("tools.jackson:jackson-bom:${jacksonBomVersion}")
         implementation platform("com.google.protobuf:protobuf-bom:${grpcProtobufVersion}")
         constraints {
-            implementation("ch.qos.logback:logback-classic:${logbackVersion}")
-            implementation("ch.qos.logback:logback-core:${logbackVersion}")
+            implementation("ch.qos.logback:logback-classic:${logbackMinVersion}")
+            implementation("ch.qos.logback:logback-core:${logbackMinVersion}")
         }
     }
 }
@@ -137,8 +137,8 @@ configure(libraryProjects()) {
         // Keep versions consistent across all modules in this build. Constraints only set
         // versions, they do not add dependencies (and are not published, see withXml below).
         constraints {
-            api("ch.qos.logback:logback-classic:${logbackVersion}")
-            api("ch.qos.logback:logback-core:${logbackVersion}")
+            api("ch.qos.logback:logback-classic:${logbackMinVersion}")
+            api("ch.qos.logback:logback-core:${logbackMinVersion}")
             api("com.google.api.grpc:proto-google-common-protos:${grpcCommonsVersion}")
             api("org.entur.jackson:jackson-tools-syntax-highlight:${jacksonSyntaxHighlightVersion}")
         }
