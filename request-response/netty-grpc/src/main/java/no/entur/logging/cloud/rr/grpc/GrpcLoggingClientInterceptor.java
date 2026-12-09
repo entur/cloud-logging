@@ -102,6 +102,13 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 		/**
 		 * Defer mapping message bodies to JSON until the log statement is actually written.
 		 * Saves work when log statements are discarded, i.e. by on-demand logging.
+		 * <br><br>
+		 * Only messages for which {@linkplain GrpcPayloadJsonMapper#isDeferrable(MessageOrBuilder)} returns true are deferred.
+		 * The on-demand logging appender ({@code LoggingScopeAsyncAppender}) maps a deferred body as soon as the log statement is
+		 * known to be written; with other appenders it is mapped when the log statement is encoded, as with
+		 * {@linkplain #withDeferBodyMappingToEncoder(boolean)}, and the same restrictions apply. A deferred body might be mapped
+		 * on another thread than the one which handles the call, so a custom mapper or body filter must not depend on that
+		 * thread's state, such as the MDC, the gRPC {@code Context} or other ThreadLocals.
 		 *
 		 * @param deferredBodyMapping true if mapping should be deferred
 		 * @return this builder

@@ -42,9 +42,9 @@ public class GrpcRequest extends GrpcMessage {
         return new GrpcRequest(headers, remote, uri, payload, origin, number, timeRemainingUntilDeadlineInMilliseconds);
     }
 
-    // not public, so that a null body passed to the public constructor is not ambiguous; see the of(..) factory method
+    // private, so that a null body passed to the public constructor is not ambiguous, also from a subclass; see of(..)
 
-    protected GrpcRequest(Map<String, ?> headers, String remote, String uri, GrpcPayload payload, String origin, int number, long timeRemainingUntilDeadlineInMilliseconds) {
+    private GrpcRequest(Map<String, ?> headers, String remote, String uri, GrpcPayload payload, String origin, int number, long timeRemainingUntilDeadlineInMilliseconds) {
         super(headers, remote, uri, "request", origin);
         this.payload = payload;
         this.number = number;
@@ -63,6 +63,12 @@ public class GrpcRequest extends GrpcMessage {
         }
         return payload.getBody();
     }
+
+    /**
+     * Get the payload.
+     *
+     * @return the payload, or null (then there is no body)
+     */
 
     public GrpcPayload getPayload() {
         return payload;

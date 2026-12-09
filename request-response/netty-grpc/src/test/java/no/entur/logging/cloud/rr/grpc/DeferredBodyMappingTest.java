@@ -131,6 +131,22 @@ public class DeferredBodyMappingTest {
 	}
 
 	@Test
+	public void mapsBodiesRightAwayForMappersWhichDoNotImplementIsDeferrable() throws Exception {
+		// i.e. a custom mapper which only implements map(..), so that it does not retain messages of unbounded size
+		DefaultGrpcPayloadJsonMapper defaultMapper = new DefaultGrpcPayloadJsonMapper(printer, AbstractGrpcTest.DEFAULT_JSON_MESSAGE_SIZE, AbstractGrpcTest.DEFAULT_BINARY_MESSAGE_SIZE);
+		GrpcPayloadJsonMapper custom = defaultMapper::map;
+		call(true, custom);
+
+		assertThat(mapCount.get()).isEqualTo(4);
+		for (GrpcRequest request : sink.requests) {
+			assertThat(request.getPayload().isMapped()).isTrue();
+		}
+		for (GrpcResponse response : sink.responses) {
+			assertThat(response.getPayload().isMapped()).isTrue();
+		}
+	}
+
+	@Test
 	public void markerPostProcessingMapsDeferredBody() throws Exception {
 		call(true);
 

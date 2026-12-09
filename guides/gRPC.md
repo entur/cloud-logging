@@ -208,11 +208,14 @@ The body is then converted when the log statement is encoded, which with the sta
 > [!WARNING]
 > With `defer-body-mapping-to-encoder=true`, a custom `GrpcPayloadJsonMapper` or body filter must not log, nor call code which logs. It then runs on the async appender's worker thread, which is the only thread emptying the log queue. If it logs while the queue is full, the worker waits forever for space, and soon every thread which logs blocks too, i.e. the application hangs. This only happens under load, so tests are unlikely to catch it.
 
+> [!NOTE]
+> Whenever bodies are converted later (with on-demand logging, or with `defer-body-mapping-to-encoder=true`), a custom mapper or body filter might run on another thread than the one which handles the call, so it must not depend on that thread's state, such as the MDC, the gRPC `Context` or other ThreadLocals.
+
 Also create your own beans for 
 
  * `JsonFormat.TypeRegistry`
  * `GrpcStatusMapper`
-* `GrpcPayloadJsonMapper` (must not log if `defer-body-mapping-to-encoder` is enabled, see the warning above)
+* `GrpcPayloadJsonMapper` (bodies are only converted later if it implements `isDeferrable(..)`; must not log if `defer-body-mapping-to-encoder` is enabled, see the warning above)
 * `GrpcMetadataJsonMapper`
 * `GrpcClientLoggingFilters`
 
@@ -260,7 +263,7 @@ entur.logging.grpc.ondemand.enabled=true
 
 Add the `GrpcLoggingScopeContextInterceptor` interceptor to your gRPC services (see [examples](../examples) for guidance on interceptor ordering).
 
-With on-demand logging enabled, message bodies are only converted to JSON for log statements which are actually written, so discarded statements cost very little. A body is converted when the on-demand scope is flushed, on the flushing thread, or by the encoder with `entur.logging.request-response.grpc.defer-body-mapping-to-encoder=true` (see [request-response logging](#optional-request-response-logging)).
+With on-demand logging enabled, message bodies are only converted to JSON for log statements which are actually written, so discarded statements cost very little. A body is converted when the on-demand scope is flushed, on the flushing thread, or by the encoder with `entur.logging.request-response.grpc.defer-body-mapping-to-encoder=true` (see [request-response logging](#optional-request-response-logging)). The scope is flushed before a failing call returns its status, so converting the bodies there adds to that call's response time (about 5 µs per KB of JSON); `defer-body-mapping-to-encoder=true` moves the conversion to the encoder.
 
 Until then, the interceptors keep a reference to the protobuf message. This is safe because generated protobuf messages are immutable (see [Java Generated Code Guide: Messages](https://protobuf.dev/reference/java/java-generated/#message)) and received messages do not share gRPC's read buffer (see [ProtoLiteUtils](https://github.com/grpc/grpc-java/blob/master/protobuf-lite/src/main/java/io/grpc/protobuf/lite/ProtoLiteUtils.java)). Message builders, and messages too large to be logged, are converted right away.
 
