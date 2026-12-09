@@ -1,0 +1,105 @@
+package no.entur.logging.cloud.rr.grpc.mapper;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import com.google.protobuf.Any;
+import com.google.protobuf.ByteString;
+import com.google.protobuf.InvalidProtocolBufferException;
+import com.google.protobuf.util.JsonFormat;
+import no.entur.logging.cloud.rr.grpc.filter.NoneGrpcBodyFilter;
+import org.entur.oidc.grpc.test.GreetingRequest;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+
+import static com.google.common.truth.Truth.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+/**
+ * The mapper might run on the async appender's worker thread, where logging could hang the application, so it must never log.
+ */
+
+public class DefaultGrpcPayloadJsonMapperTest {
+
+    private final DefaultGrpcPayloadJsonMapper mapper = new DefaultGrpcPayloadJsonMapper(
+            JsonFormat.printer().usingTypeRegistry(JsonFormat.TypeRegistry.getEmptyTypeRegistry()), 1000, 1000);
+
+    private ListAppender<ILoggingEvent> appender;
+    private Logger root;
+    private Level rootLevel;
+
+    @BeforeEach
+    public void captureLogging() {
+        root = ((LoggerContext) LoggerFactory.getILoggerFactory()).getLogger(Logger.ROOT_LOGGER_NAME);
+        rootLevel = root.getLevel();
+        root.setLevel(Level.ALL);
+        appender = new ListAppender<>();
+        appender.setContext(root.getLoggerContext());
+        appender.start();
+        root.addAppender(appender);
+    }
+
+    @AfterEach
+    public void restoreLogging() {
+        root.detachAppender(appender);
+        root.setLevel(rootLevel);
+    }
+
+    @Test
+    public void doesNotLogWhenMappingFails() {
+        // the type of an Any must be in the type registry
+        Any unknownType = Any.newBuilder().setTypeUrl("type.googleapis.com/unknown.Type").setValue(ByteString.copyFromUtf8("x")).build();
+
+        assertThrows(InvalidProtocolBufferException.class, () -> mapper.map(unknownType, NoneGrpcBodyFilter.getInstance()));
+
+        assertThat(appender.list).isEmpty();
+    }
+
+    @Test
+    public void doesNotLogWhenMessageIsTooLarge() throws Exception {
+        GreetingRequest large = GreetingRequest.newBuilder().setMessage("x".repeat(2000)).build();
+
+        // too large as binary
+        assertThat(mapper.map(large, NoneGrpcBodyFilter.getInstance())).contains("Omitted binary message size");
+
+        // too large as JSON
+        DefaultGrpcPayloadJsonMapper jsonLimited = new DefaultGrpcPayloadJsonMapper(JsonFormat.printer(), 16, 10_000);
+        assertThat(jsonLimited.map(large, NoneGrpcBodyFilter.getInstance())).contains("Omitted JSON message size");
+        assertThat(jsonLimited.map(large, NoneGrpcBodyFilter.getInstance())).contains("Omitted binary message size");
+
+        assertThat(appender.list).isEmpty();
+    }
+
+    @Test
+    public void doesNotLogWhenMappingNull() throws Exception {
+        // empty bodies are mapped to null
+        assertThat(mapper.map(null, NoneGrpcBodyFilter.getInstance())).isNull();
+
+        assertThat(appender.list).isEmpty();
+    }
+
+    @Test
+    public void doesNotUseSlf4jOrLogback() throws IOException {
+        for (Field field : DefaultGrpcPayloadJsonMapper.class.getDeclaredFields()) {
+            assertThat(field.getType().getName()).doesNotContain("slf4j");
+            assertThat(field.getType().getName()).doesNotContain("logback");
+        }
+
+        // no reference to the logger factory (or any other logging class) anywhere in the class, including method bodies
+        String className = DefaultGrpcPayloadJsonMapper.class.getName().replace('.', '/') + ".class";
+        try (InputStream in = DefaultGrpcPayloadJsonMapper.class.getClassLoader().getResourceAsStream(className)) {
+            String bytecode = new String(in.readAllBytes(), StandardCharsets.ISO_8859_1);
+            assertThat(bytecode).doesNotContain("org/slf4j");
+            assertThat(bytecode).doesNotContain("ch/qos/logback");
+        }
+    }
+}

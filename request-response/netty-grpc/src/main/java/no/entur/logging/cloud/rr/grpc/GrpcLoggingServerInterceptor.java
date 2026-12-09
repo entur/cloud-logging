@@ -92,8 +92,7 @@ public class GrpcLoggingServerInterceptor implements ServerInterceptor {
          * on another thread than the one which handles the call, so a custom mapper or body filter must not depend on that
          * thread's state, such as the MDC, the gRPC {@code Context} or other ThreadLocals.
          * <br><br>
-         * Log statements which a mapper or body filter makes while mapping a deferred body are dropped by the Spring Boot autoconfiguration (which
-         * decorates the mapper with a logging guard); without it, add such a guard yourself.
+         * A mapper or body filter must not log while mapping a deferred body.
          *
          * @param deferredBodyMapping true if mapping should be deferred
          * @return this builder
@@ -115,8 +114,8 @@ public class GrpcLoggingServerInterceptor implements ServerInterceptor {
          * <br><br>
          * If true, a custom {@linkplain GrpcPayloadJsonMapper} or body filter runs on the async appender's worker thread, which is
          * the only thread emptying the log queue. Logging there while the queue is full would block the worker for good, and then
-         * every thread which logs, so log statements made while mapping a deferred body should be dropped, as the Spring Boot
-         * autoconfiguration does.
+         * every thread which logs, so a mapper or body filter must
+         * not log while mapping a deferred body.
          *
          * @param deferBodyMappingToEncoder true if mapping should be left to the encoder
          * @return this builder

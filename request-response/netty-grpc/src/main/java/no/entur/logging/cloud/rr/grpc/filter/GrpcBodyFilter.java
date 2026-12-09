@@ -8,7 +8,7 @@ package no.entur.logging.cloud.rr.grpc.filter;
  * one which handles the call, so it must not depend on that thread's state, such as the MDC, the gRPC {@code Context}
  * or other ThreadLocals.
  * <br><br>
- * <b>Log statements made while filtering a deferred body should be dropped</b> (the Spring Boot autoconfiguration does so):
+ * <b>Must not log while filtering a deferred body</b>:
  * with {@code defer-body-mapping-to-encoder}, this runs on the async appender's worker thread, which is the only thread
  * emptying the log queue, and logging there while the queue is full would block the worker for good.
  */
