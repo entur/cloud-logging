@@ -17,7 +17,8 @@ import no.entur.logging.cloud.logback.logstash.test.ai.common.AiText;
  * The WARN and ERROR events of the running tests, kept so that the summary file can show what a failed test logged without a command
  * having to be run (see {@code AiTestExecutionListener}). An event belongs to the test running on its thread; an event of another
  * thread (a server, an executor) to all tests running then, marked with <code>~</code> if there is more than one. Collected when the
- * event is logged, so also events which the compact file collapses as repeated. Only a few lines per test are kept, repeats are counted,
+ * event is logged, before on-demand filtering, so the summary can include an event which neither file contains.
+ * Only a few lines per test are kept, repeats are counted,
  * and the kinds of events of a test are kept to tell which ones the failed tests have in common.
  */
 public final class AiTestEvents {
@@ -348,7 +349,7 @@ public final class AiTestEvents {
         return nested == -1 ? className : className.substring(0, nested);
     }
 
-    /** On one line, squeezed if too long, then cut to <code>max</code> characters with a note: the whole event is in the full file. */
+    /** On one line, squeezed if too long, then cut to <code>max</code> characters with a truncation note. */
     private static String cut(String text, int max) {
         // squeezed first, so that table borders and padding (WireMock's "Request was not matched") do not fill what is kept
         String singleLine = AiText.singleLine(text);

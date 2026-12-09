@@ -11,6 +11,10 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 
+import no.entur.logging.cloud.appender.scope.DefaultLoggingScope;
+import no.entur.logging.cloud.appender.scope.LoggingScopeAsyncAppender;
+import no.entur.logging.cloud.appender.scope.LoggingScopeFlushMode;
+import no.entur.logging.cloud.appender.scope.LoggingScopeProvider;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
@@ -109,6 +113,27 @@ public class Fixtures {
 
         private static void helper() {
             throw new UnsupportedOperationException("not yet");
+        }
+    }
+
+    @Fixture
+    public static class ScopedWarningFixture {
+
+        @Test
+        public void unexpectedResponse() {
+            var context = ((ch.qos.logback.classic.Logger) logger).getLoggerContext();
+            var appender = (LoggingScopeAsyncAppender) context.getLogger(Logger.ROOT_LOGGER_NAME).iteratorForAppenders().next();
+            var scope = new DefaultLoggingScope(event -> true, event -> false, LoggingScopeFlushMode.LAZY, appender);
+            LoggingScopeProvider provider = () -> scope;
+            appender.addScopeProvider(provider);
+            try {
+                logger.warn("warning inside successful request");
+            } finally {
+                appender.getScopeProviders().remove(provider);
+                scope.write();
+            }
+            logger.warn("unexpected response");
+            assertEquals(404, 200);
         }
     }
 

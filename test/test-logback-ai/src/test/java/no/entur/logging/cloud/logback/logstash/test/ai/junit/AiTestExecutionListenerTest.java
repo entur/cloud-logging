@@ -31,6 +31,7 @@ import no.entur.logging.cloud.logback.logstash.test.ai.AiFileAppender;
 import no.entur.logging.cloud.logback.logstash.test.ai.FanOutAppender;
 import no.entur.logging.cloud.logback.logstash.test.ai.common.AiTestConverter;
 import no.entur.logging.cloud.logback.logstash.test.ai.compact.DeduplicatingAppender;
+import no.entur.logging.cloud.logback.logstash.test.ai.full.FullEventIdConverter;
 
 public class AiTestExecutionListenerTest {
 
@@ -41,7 +42,7 @@ public class AiTestExecutionListenerTest {
         appender.setSkipEmptyTests(skipEmptyTests);
         PatternLayoutEncoder encoder = new PatternLayoutEncoder();
         encoder.setContext(context);
-        encoder.setPattern("%level%aiTest %msg%n");
+        encoder.setPattern(skipEmptyTests ? "%level%aiTest %msg%n" : "%level%aiTest%fEventId %msg%n");
         encoder.start();
         appender.setEncoder(encoder);
         appender.start();
@@ -52,7 +53,8 @@ public class AiTestExecutionListenerTest {
     private static LoggerContext logging(Path file, List<ILoggingEvent> observed) {
         LoggerContext context = new LoggerContext();
         context.setMDCAdapter(new LogbackMDCAdapter());
-        context.putObject(CoreConstants.PATTERN_RULE_REGISTRY, new HashMap<>(Map.of("aiTest", AiTestConverter.class.getName())));
+        context.putObject(CoreConstants.PATTERN_RULE_REGISTRY, new HashMap<>(Map.of(
+                "aiTest", AiTestConverter.class.getName(), "fEventId", FullEventIdConverter.class.getName())));
 
         DeduplicatingAppender dedup = new DeduplicatingAppender();
         dedup.setContext(context);
@@ -208,7 +210,8 @@ public class AiTestExecutionListenerTest {
                 "INFO #" + failed + " loading document",
                 "WARN #" + failed + " document service is slow",
                 "---- #" + failed + " end (FAILED): Fixtures$MixedFixture.b_logsAndFails() ----").inOrder();
-        assertThat(range(full, failed)).isEqualTo(range(compact, failed));
+        assertThat(range(full, failed).stream().map(line -> line.replaceFirst(" #[0-9a-f]{12} ", " ")).toList())
+                .isEqualTo(range(compact, failed));
 
         // a message on one line, and the root cause
         assertThat(text).contains("  java.lang.IllegalStateException: outer second line\n");
@@ -252,6 +255,22 @@ public class AiTestExecutionListenerTest {
         // logging assertions (LogbackTestExtension) do not see the markers
         assertThat(observed.stream().map(ILoggingEvent::getFormattedMessage).filter(message -> message.startsWith("----")).toList()).isEmpty();
         assertThat(observed).hasSize(5);
+    }
+
+    @Test
+    public void summaryObservesWarningsEvenIfTheScopeDiscardsThem(@TempDir Path directory) throws IOException {
+        String summary = String.join("\n", summaryOf(directory, Fixtures.ScopedWarningFixture.class));
+        String full = Files.readString(directory.resolve("test.full"));
+
+        assertThat(summary).contains("If an event was written, search .full for its #id.");
+        Matcher discarded = Pattern.compile("WARN fixture (#[0-9a-f]{12}) : warning inside successful request").matcher(summary);
+        assertThat(discarded.find()).isTrue();
+        assertThat(full).doesNotContain(discarded.group(1));
+        assertThat(full).doesNotContain("warning inside successful request");
+
+        Matcher emitted = Pattern.compile("(#[0-9a-f]{12}) unexpected response").matcher(full);
+        assertThat(emitted.find()).isTrue();
+        assertThat(summary).contains("WARN fixture " + emitted.group(1) + " : unexpected response");
     }
 
     @Test
@@ -307,8 +326,9 @@ public class AiTestExecutionListenerTest {
         List<String> summary = lines(Path.of(file + ".summary"));
         assertThat(summary.get(0)).matches("---- JVM pid \\d+ in .*: 9 tests, 7 failed, 0 aborted, 0 skipped ----");
         // logged during every failed test and no test which passed; the warning which every test logs is not listed
-        assertThat(summary.get(2)).isEqualTo("WARN/ERROR events logged during several failed tests, likely causes first (one event of each kind):");
-        assertThat(summary.get(3)).matches("  \\[1\\] 7 of 7 failed, 0 of 2 passed tests: WARN fixture #[0-9a-f]{12} : Unable to store document \\d \\| "
+        int shared = indexOf(summary, "WARN/ERROR events logged during several failed tests");
+        assertThat(summary.get(shared)).isEqualTo("WARN/ERROR events logged during several failed tests, likely causes first (one event of each kind):");
+        assertThat(summary.get(shared + 1)).matches("  \\[1\\] 7 of 7 failed, 0 of 2 passed tests: WARN fixture #[0-9a-f]{12} : Unable to store document \\d \\| "
                 + "java.lang.IllegalStateException: no connection \\| at .*Fixtures\\$SharedCauseFixture\\.store\\(Fixtures\\.java:\\d+\\)");
         assertThat(summary.stream().filter(line -> line.contains("passed tests: ")).count()).isEqualTo(1);
         // the entries refer to it, with the id of their own event; the other warning is listed in full
@@ -348,8 +368,9 @@ public class AiTestExecutionListenerTest {
         String text = String.join("\n", summary);
 
         // the same assertion fails in all four tests, after one error in two of them and another one in the other two
-        assertThat(summary.get(3)).matches("  \\[1\\] 2 of 4 failed, 0 of 0 passed tests: ERROR fixture #[0-9a-f]{12} : Database is down \\| at .*");
-        assertThat(summary.get(4)).matches("  \\[2\\] 2 of 4 failed, 0 of 0 passed tests: ERROR fixture #[0-9a-f]{12} : Cache is full \\| at .*");
+        int shared = indexOf(summary, "WARN/ERROR events logged during several failed tests");
+        assertThat(summary.get(shared + 1)).matches("  \\[1\\] 2 of 4 failed, 0 of 0 passed tests: ERROR fixture #[0-9a-f]{12} : Database is down \\| at .*");
+        assertThat(summary.get(shared + 2)).matches("  \\[2\\] 2 of 4 failed, 0 of 0 passed tests: ERROR fixture #[0-9a-f]{12} : Cache is full \\| at .*");
         assertThat(summary.stream().filter(line -> line.startsWith("FAILED ")).toList()).hasSize(2);
         assertThat(text).containsMatch("\nFAILED Fixtures\\$SameMessageFixture\\.a_databaseDown\\(\\) #t\\d+, class #t\\d+\n"
                 + "  org.opentest4j.AssertionFailedError: expected: <200> but was: <500>\n"

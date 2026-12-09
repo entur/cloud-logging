@@ -45,6 +45,7 @@ Gradle, Maven or an IDE) tells which tests failed and where their log lines are.
 ```
 ---- JVM pid 4711 in /work/app, logs /tmp/test.4711.compact: 118 tests, 1 failed, 0 aborted, 2 skipped ----
 log lines: sed -n '/#tN start/,/#tN end/p' /tmp/test.4711.compact with the #tN of a test, or of its class (class #tN: set-up, Spring context start)
+WARN/ERROR events are observed before on-demand filtering. If an event was written, search .full for its #id.
 FAILED DocumentEndpointTest.returnsNotFound() #t17, class #t12
   org.opentest4j.AssertionFailedError: expected: <404> but was: <500>
   at no.entur.DocumentEndpointTest.returnsNotFound(DocumentEndpointTest.java:42)
@@ -59,12 +60,13 @@ FAILED DocumentEndpointTest.returnsNotFound() #t17, class #t12
   in another class (`| called from ...`): a warning about a wrong value is often logged by the class which checks it, and the fault is in the caller which passed the value.
   The name is `Class.method()`, followed by the display name in brackets if it tells more (the invocation of a parameterized test, `@DisplayName`).
 - `WARN/ERROR logged during the test` lists what the test logged at WARN and above (up to 8 different events, repeats counted; message, root cause and its first frame
-  outside frameworks, with the `#id` of the event in the full file), so that a cause which is only in the log is visible without running a command. It has the events
+  outside frameworks, with an `#id` for lookup). Events are observed on the logging thread, before an on-demand scope decides which to write:
+  a discarded warning can explain a failed assertion even though its `#id` is absent from `.full`. The summary includes events
   logged on the thread of the test, and those of other threads while it ran; if several tests ran then, the latter are marked `~` and may belong to another test.
   Also events which the compact file collapses as repeated. If the test logged none, the events of the set-up of its class are listed (a Spring context which failed to start),
   except those which a test class that passed also logged during its set-up (framework warnings at every Spring context start): `... and 2 events which test classes that passed also logged during their set-up`.
 - If the set-up or tear-down of a test class fails (`@BeforeAll`, ...), the class has the entry, with the number of its tests which did not run.
-- Messages are on one line, squeezed like in the compact file if too long, and cut at 500 characters (logged events: 300) with `...[truncated, 812 chars]`; the `#id` of an event gives the whole event in the full file. UUIDs are not replaced by aliases here; see [Aliases](#aliases) for finding them in the log files.
+- Messages are on one line, squeezed like in the compact file if too long, and cut at 500 characters (logged events: 300) with `...[truncated, 812 chars]`. UUIDs are not replaced by aliases here; see [Aliases](#aliases) for finding them in the log files.
 - Tests which failed the same way have one entry, with a line `the same failure in 2 more tests: returnsGone() at line 51 #t18, OtherTest.returnsNothing() at OtherTest.java:30 #t25` (at most 10 named, then `and 3 more`):
   the same exception and message, thrown at the same place outside the test's own class (an assertion fails at another line in each test), and the same kinds of WARN/ERROR events
   (see below), so that tests which fail alike for different reasons have an entry each. The line of each named test is where its test method failed or called what failed,
@@ -75,6 +77,7 @@ With many failed tests the block stays short, and what they have in common comes
 ```
 ---- JVM pid 4711 in /work/app, logs /tmp/test.4711.compact: 94 tests, 24 failed, 0 aborted, 0 skipped ----
 log lines: sed -n '/#tN start/,/#tN end/p' /tmp/test.4711.compact with the #tN of a test, or of its class (class #tN: set-up, Spring context start)
+WARN/ERROR events are observed before on-demand filtering. If an event was written, search .full for its #id.
 WARN/ERROR events logged during several failed tests, likely causes first (one event of each kind):
   [1] 24 of 24 failed, 0 of 70 passed tests: WARN DocumentCache #1a2b3c4d5e6f : Unable to store document 7 | java.lang.IllegalArgumentException: no id | at no.entur.DocumentCache.put(DocumentCache.java:88)
   [2] 9 of 24 failed, 3 of 70 passed tests: WARN DocumentClient #2b3c4d5e6f1a : Retrying request 2
@@ -120,7 +123,8 @@ the token is a counter, unique within the files of a test JVM. Replace `.compact
 HTTP and gRPC request-response logging uses the machine-readable sinks, so message and JSON fields are the same as without AI mode and logging assertions behave the same.
 An HTTP call is two events, the request (`POST /api/x | ...`) and the response (`404 Not Found /api/x (in 2 ms) | ...`); the method is only in the request's message. With correlation-id tracing, both have the same `requestId` in the MDC, so a grep for a response's `requestId` value finds its request.
 The files render each event on a single line without pretty-printing or colours, `message | header: value; ... | body: <body>`, with headers and body taken from the request-response marker
-(HTTP: `AiLogLevelLogstashLogbackSink` / `AiOndemandLogLevelLogstashLogbackSink` also attach the whole body of JSON, XML, `text/*` and form requests and responses, which JSON output does not show).
+(HTTP: `AiLogLevelLogstashLogbackSink` also attaches the whole body of JSON, XML, `text/*` and form requests and responses, which JSON output does not show).
+With HTTP on-demand logging, the default AI sink still prepares the request and response markers eagerly, even for calls whose events the scope later discards. A user-provided Logbook `Sink` still takes precedence.
 As the files show the whole body, the message's note about the JSON output's body (`[truncated ~N KB]`) is left out.
 JSON bodies and JSON header values (such as rich gRPC error details) only lose the whitespace between tokens; other bodies have line breaks replaced by spaces, and binary content is replaced by `[binary, N chars]`. In the compact file only:
 

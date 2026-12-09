@@ -60,6 +60,7 @@ import no.entur.logging.cloud.logback.logstash.test.ai.common.AiText;
  * <pre>
  * ---- JVM pid 4711 in /work/app, logs /tmp/logs/test.4711.compact: 118 tests, 1 failed, 0 aborted, 2 skipped ----
  * log lines: sed -n '/#tN start/,/#tN end/p' /tmp/logs/test.4711.compact with the #tN of a test, or of its class (class #tN: set-up, Spring context start)
+ * WARN/ERROR events are observed before on-demand filtering. If an event was written, search .full for its #id.
  * FAILED DocumentEndpointTest.returnsNotFound() #t17, class #t12
  *   org.opentest4j.AssertionFailedError: expected: &lt;404&gt; but was: &lt;500&gt;
  *   at no.entur.DocumentEndpointTest.returnsNotFound(DocumentEndpointTest.java:42)
@@ -470,6 +471,9 @@ public class AiTestExecutionListener implements TestExecutionListener {
                         .append(" with the #tN of a test, or of its class (class #tN: set-up, Spring context start)\n");
                 break;
             }
+        }
+        if (failures.stream().anyMatch(failure -> !failure.events.isEmpty())) {
+            block.append("WARN/ERROR events are observed before on-demand filtering. If an event was written, search .full for its #id.\n");
         }
         Map<String, Integer> shared = describeSharedEvents(block, totals);
 
