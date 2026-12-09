@@ -1,6 +1,7 @@
 
 dependencies {
     api project(':request-response:netty-grpc')
+    api project(':appender')
 
     api ("org.slf4j:slf4j-api")
     api ("org.springframework.boot:spring-boot-starter")

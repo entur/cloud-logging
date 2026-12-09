@@ -4,7 +4,6 @@ plugins {
 }
 
 dependencies {
-    api project(':appender-spi')
 
     api ("net.logstash.logback:logstash-logback-encoder:${logbackLogstashVersion}")
 

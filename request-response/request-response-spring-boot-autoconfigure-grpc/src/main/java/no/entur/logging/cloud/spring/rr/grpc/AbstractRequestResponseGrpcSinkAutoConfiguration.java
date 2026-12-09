@@ -14,7 +14,7 @@ public abstract class AbstractRequestResponseGrpcSinkAutoConfiguration {
     protected String loggerName;
 
     protected LogbackLogstashGrpcSink createMachineReadbleSink(Logger logger, Level level) {
-        return LogbackLogstashGrpcSink.newBuilder()
+        return new LoggingScopeLogbackLogstashGrpcSink.Builder()
                 .withLogger(logger)
                 .withLogLevel(level)
                 .build();

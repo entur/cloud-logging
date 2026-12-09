@@ -1,5 +1,6 @@
 package no.entur.logging.cloud.rr.grpc.test;
 
+import no.entur.logging.cloud.appender.scope.LoggingScopePostProcessing;
 import tools.jackson.core.JsonGenerator;
 import no.entur.logging.cloud.rr.grpc.marker.GrpcResponseMarker;
 import no.entur.logging.cloud.rr.grpc.message.GrpcResponse;
@@ -10,7 +11,7 @@ import tools.jackson.core.json.JsonFactory;
 
 import java.io.IOException;
 
-public class PrettyPrintingResponseSingleFieldAppendingMarker extends GrpcResponseMarker {
+public class PrettyPrintingResponseSingleFieldAppendingMarker extends GrpcResponseMarker implements LoggingScopePostProcessing {
 
     public PrettyPrintingResponseSingleFieldAppendingMarker(GrpcResponse message) {
         super(message);

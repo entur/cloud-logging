@@ -1,13 +1,12 @@
 package no.entur.logging.cloud.rr.grpc.marker;
 
-import no.entur.logging.cloud.appender.scope.LoggingScopePostProcessing;
 import tools.jackson.core.JsonGenerator;
 import no.entur.logging.cloud.rr.grpc.message.GrpcPayload;
 import no.entur.logging.cloud.rr.grpc.message.GrpcResponse;
 
 import java.io.IOException;
 
-public class GrpcResponseMarker extends GrpcConnectionMarker<GrpcResponse> implements LoggingScopePostProcessing {
+public class GrpcResponseMarker extends GrpcConnectionMarker<GrpcResponse> {
 
 	private static final long serialVersionUID = 1L;
 
@@ -15,7 +14,11 @@ public class GrpcResponseMarker extends GrpcConnectionMarker<GrpcResponse> imple
 		super(GrpcResponseMarker.class.getName(), message);
 	}
 
-	@Override
+	/**
+	 * Called when the log statement is going to be written. Subclasses which implement the on-demand logging appender's
+	 * {@code LoggingScopePostProcessing} get this called, as it has the same signature.
+	 */
+
 	public void performPostProcessing() {
 		// the log statement is going to be written; map the body now (on the thread which logs or flushes it),
 		// unless mapping is deferred to the encoder
