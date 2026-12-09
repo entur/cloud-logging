@@ -26,7 +26,7 @@ public class GrpcRequest extends GrpcMessage {
     }
 
     /**
-     * Constructor
+     * Create a request with a payload, i.e. a body which might not be mapped to JSON yet.
      *
      * @param headers map with headers, or null
      * @param remote  remote address, or null
@@ -35,9 +35,16 @@ public class GrpcRequest extends GrpcMessage {
      * @param origin  remote (i.e. for incoming) or local (i.e. for outgoing)
      * @param number request number
      * @param timeRemainingUntilDeadlineInMilliseconds remaining time before deadline in milliseconds, or -1 if not available
+     * @return request
      */
 
-    public GrpcRequest(Map<String, ?> headers, String remote, String uri, GrpcPayload payload, String origin, int number, long timeRemainingUntilDeadlineInMilliseconds) {
+    public static GrpcRequest of(Map<String, ?> headers, String remote, String uri, GrpcPayload payload, String origin, int number, long timeRemainingUntilDeadlineInMilliseconds) {
+        return new GrpcRequest(headers, remote, uri, payload, origin, number, timeRemainingUntilDeadlineInMilliseconds);
+    }
+
+    // not public, so that a null body passed to the public constructor is not ambiguous; see the of(..) factory method
+
+    protected GrpcRequest(Map<String, ?> headers, String remote, String uri, GrpcPayload payload, String origin, int number, long timeRemainingUntilDeadlineInMilliseconds) {
         super(headers, remote, uri, "request", origin);
         this.payload = payload;
         this.number = number;

@@ -110,6 +110,27 @@ public class DeferredBodyMappingTest {
 	}
 
 	@Test
+	public void mapsBodiesRightAwayIfDeferrableCheckFails() throws Exception {
+		// a failing check does not fail the call, the body is mapped right away instead
+		call(true, new DefaultGrpcPayloadJsonMapper(printer, AbstractGrpcTest.DEFAULT_JSON_MESSAGE_SIZE, AbstractGrpcTest.DEFAULT_BINARY_MESSAGE_SIZE) {
+			@Override
+			public boolean isDeferrable(MessageOrBuilder m) {
+				throw new IllegalStateException("Unable to check message");
+			}
+		});
+
+		assertThat(mapCount.get()).isEqualTo(4);
+		for (GrpcRequest request : sink.requests) {
+			assertThat(request.getPayload().isMapped()).isTrue();
+			assertThat(request.getBody()).isEqualTo("{\"message\":\"Hello deferred\"}");
+		}
+		for (GrpcResponse response : sink.responses) {
+			assertThat(response.getPayload().isMapped()).isTrue();
+			assertThat(response.getBody()).contains("\"message\":\"Hello\"");
+		}
+	}
+
+	@Test
 	public void markerPostProcessingMapsDeferredBody() throws Exception {
 		call(true);
 

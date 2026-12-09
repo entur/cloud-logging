@@ -64,6 +64,30 @@ public class GrpcPayloadTest {
     }
 
     @Test
+    public void bodyCutsLongMappingFailureDescription() {
+        GrpcPayloadJsonMapper mapper = (m, filter) -> {
+            throw new InvalidProtocolBufferException("x".repeat(100_000));
+        };
+
+        GrpcPayload payload = new GrpcPayload(request, NoneGrpcBodyFilter.getInstance(), mapper);
+
+        String value = JsonMapper.builder().build().readTree(payload.getBody()).asString();
+        assertThat(value).isEqualTo("Unable to format message: " + "x".repeat(GrpcPayload.MAX_FAILURE_DESCRIPTION_LENGTH) + "...");
+    }
+
+    @Test
+    public void bodyDescribesMappingFailureWithoutExceptionMessage() {
+        GrpcPayloadJsonMapper mapper = (m, filter) -> {
+            throw new IllegalStateException();
+        };
+
+        GrpcPayload payload = new GrpcPayload(request, NoneGrpcBodyFilter.getInstance(), mapper);
+
+        String value = JsonMapper.builder().build().readTree(payload.getBody()).asString();
+        assertThat(value).isEqualTo("Unable to format message: java.lang.IllegalStateException");
+    }
+
+    @Test
     public void createFromMappedBody() {
         GrpcPayload payload = GrpcPayload.of("{\"message\":\"Hello\"}");
 

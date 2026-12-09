@@ -34,6 +34,12 @@ import tools.jackson.core.io.JsonStringEncoder;
 public class GrpcPayload {
 
     /**
+     * Max length of the exception message included in the body when mapping fails.
+     */
+
+    protected static final int MAX_FAILURE_DESCRIPTION_LENGTH = 256;
+
+    /**
      * Create an already mapped payload.
      *
      * @param body body as raw JSON, or null
@@ -105,7 +111,7 @@ public class GrpcPayload {
      * Get the body, mapping the message to JSON if not already mapped.
      * <br>
      * Mapping failures are not logged, as this method might be invoked by the logging framework itself.
-     * Instead, the body describes the failure.
+     * Instead, the body describes the failure (with the exception message cut to {@value #MAX_FAILURE_DESCRIPTION_LENGTH} characters).
      *
      * @return body as raw JSON, or null
      */
@@ -180,9 +186,21 @@ public class GrpcPayload {
     }
 
     protected String getUnableToMapMessage(Throwable e) {
-        StringBuilder builder = new StringBuilder(128);
+        // the mapper's size checks do not cover this description, so keep it short
+        String description = e.getMessage();
+        if (description == null) {
+            description = e.getClass().getName();
+        } else if (description.length() > MAX_FAILURE_DESCRIPTION_LENGTH) {
+            int end = MAX_FAILURE_DESCRIPTION_LENGTH;
+            if (Character.isHighSurrogate(description.charAt(end - 1))) {
+                // do not split a surrogate pair
+                end--;
+            }
+            description = description.substring(0, end) + "...";
+        }
+        StringBuilder builder = new StringBuilder(64 + description.length());
         builder.append('"');
-        JsonStringEncoder.getInstance().quoteAsString("Unable to format message: " + e.getMessage(), builder);
+        JsonStringEncoder.getInstance().quoteAsString("Unable to format message: " + description, builder);
         builder.append('"');
         return builder.toString();
     }

@@ -242,7 +242,7 @@ public class GrpcLoggingServerInterceptor implements ServerInterceptor {
 
                         long duration = System.currentTimeMillis() - timestamp;
 
-                        GrpcResponse responseMessage = new GrpcResponse(responseHeaders, remoteAddress, path, payload, "local", count, Status.Code.OK, duration);
+                        GrpcResponse responseMessage = GrpcResponse.of(responseHeaders, remoteAddress, path, payload, "local", count, Status.Code.OK, duration);
 
                         sink.responseMessage(responseMessage);
                     } else if (filter.isDisconnect()) {
@@ -275,7 +275,7 @@ public class GrpcLoggingServerInterceptor implements ServerInterceptor {
 
                             long duration = System.currentTimeMillis() - timestamp;
 
-                            GrpcResponse responseMessage = new GrpcResponse(headers, remoteAddress, path, (GrpcPayload) null, "local", count, status.getCode(), duration);
+                            GrpcResponse responseMessage = new GrpcResponse(headers, remoteAddress, path, null, "local", count, status.getCode(), duration);
 
                             sink.responseMessage(responseMessage);
                         }
@@ -331,7 +331,7 @@ public class GrpcLoggingServerInterceptor implements ServerInterceptor {
                             payload = GrpcPayload.of(body);
                         }
 
-                        GrpcRequest requestMessage = new GrpcRequest(requestHeaders, remoteAddress, path, payload, "remote", count, timeRemainingUntilDeadlineInMilliseconds);
+                        GrpcRequest requestMessage = GrpcRequest.of(requestHeaders, remoteAddress, path, payload, "remote", count, timeRemainingUntilDeadlineInMilliseconds);
 
                         sink.requestMessage(requestMessage);
                     } else if (filter.isDisconnect()) {
@@ -359,7 +359,15 @@ public class GrpcLoggingServerInterceptor implements ServerInterceptor {
 
     protected boolean isDeferredBodyMapping(MessageOrBuilder message) {
         // builders are mutable, and too large messages are cheap to map (and would be retained), so map them right away
-        return deferredBodyMapping && message instanceof Message && payloadJsonMapper.isDeferrable(message);
+        if (!deferredBodyMapping || !(message instanceof Message)) {
+            return false;
+        }
+        try {
+            return payloadJsonMapper.isDeferrable(message);
+        } catch (Throwable e) {
+            // map right away instead, where mapping failures are handled without failing the call
+            return false;
+        }
     }
 
     private Map<String, Object> toHeaders(Status status, Metadata trailers, GrpcMetadataFilter filter) {

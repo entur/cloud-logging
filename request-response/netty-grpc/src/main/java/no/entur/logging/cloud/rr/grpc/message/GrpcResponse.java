@@ -31,7 +31,7 @@ public class GrpcResponse extends GrpcMessage {
     }
 
     /**
-     * Constructor
+     * Create a response with a payload, i.e. a body which might not be mapped to JSON yet.
      *
      * @param headers    map with headers, or null
      * @param remote     remote address, or null
@@ -41,9 +41,16 @@ public class GrpcResponse extends GrpcMessage {
      * @param number     response number
      * @param statusCode status code
      * @param duration   duration since first call
+     * @return response
      */
 
-    public GrpcResponse(Map<String, ?> headers, String remote, String uri, GrpcPayload payload, String origin, int number, Status.Code statusCode, long duration) {
+    public static GrpcResponse of(Map<String, ?> headers, String remote, String uri, GrpcPayload payload, String origin, int number, Status.Code statusCode, long duration) {
+        return new GrpcResponse(headers, remote, uri, payload, origin, number, statusCode, duration);
+    }
+
+    // not public, so that a null body passed to the public constructor is not ambiguous; see the of(..) factory method
+
+    protected GrpcResponse(Map<String, ?> headers, String remote, String uri, GrpcPayload payload, String origin, int number, Status.Code statusCode, long duration) {
         super(headers, remote, uri, "response", origin);
         this.payload = payload;
         this.number = number;
