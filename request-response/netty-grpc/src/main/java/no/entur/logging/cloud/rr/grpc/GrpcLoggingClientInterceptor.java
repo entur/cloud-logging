@@ -120,6 +120,9 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 		 * on-demand logging appender post-processes it, on the thread which logs or flushes the on-demand logging scope.
 		 * If true, the body is mapped by whatever reads it first, normally the encoder. Which thread that is depends on the
 		 * logging configuration; behind an async appender it is the appender's worker thread.
+		 * <br><br>
+		 * If true, a custom {@linkplain GrpcPayloadJsonMapper} or body filter must not log: logging on the async appender's
+		 * worker thread while the appender's queue is full blocks the worker, which is the only thread emptying the queue.
 		 *
 		 * @param deferBodyMappingToEncoder true if mapping should be left to the encoder
 		 * @return this builder

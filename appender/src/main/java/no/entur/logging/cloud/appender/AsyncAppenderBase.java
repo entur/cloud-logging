@@ -173,9 +173,7 @@ public class AsyncAppenderBase<E> extends UnsynchronizedAppenderBase<E> implemen
     }
 
     public void put(E eventObject) {
-        // the worker is the only thread which drains the queue, so it must never wait for space in it
-        // (i.e. if something logs while the worker writes a log statement), or it would wait forever
-        if (neverBlock || Thread.currentThread() == worker) {
+        if (neverBlock) {
             blockingQueue.offer(eventObject);
         } else {
             putUninterruptibly(eventObject);

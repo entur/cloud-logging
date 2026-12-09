@@ -259,6 +259,8 @@ entur.logging.request-response.grpc.defer-body-mapping-to-encoder=true
 
 The body is then converted when the log statement is encoded, which with the starters' appender setup is on the async appender's worker thread. This takes the work off the thread which flushes the scope (i.e. the thread which handles the failing call).
 
+With this enabled, a custom `GrpcPayloadJsonMapper` or body filter must not log: logging on the async appender's worker thread while its queue is full blocks the worker, which is the only thread emptying the queue.
+
 Whichever thread converts the body, it is converted at most once. If a log statement never passes through the on-demand appender, the body is converted when the log statement is encoded. The property has no effect unless on-demand logging is enabled; bodies are then converted right away.
 
 Then configure log levels
