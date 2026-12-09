@@ -197,6 +197,16 @@ Optionally also configure the `OrderedGrpcLoggingClientInterceptor` order using
 entur.logging.request-response.grpc.client.interceptor-order=0
 ```
 
+Message bodies are converted to JSON on the thread which handles the call. To instead leave the conversion to the encoder, use
+
+```
+entur.logging.request-response.grpc.defer-body-mapping-to-encoder=true
+```
+
+The body is then converted when the log statement is encoded, which with the starters' appender setup is on the async appender's (single) worker thread. This takes the protobuf-to-JSON conversion off the thread which handles the call. The interceptors keep a reference to the protobuf message until then; see [on-demand logging](#optional-on-demand-logging) for why that is safe. Each body is converted at most once.
+
+With this enabled, a custom `GrpcPayloadJsonMapper` or body filter must not log: logging on the async appender's worker thread while its queue is full blocks the worker, which is the only thread emptying the queue.
+
 Also create your own beans for 
 
  * `JsonFormat.TypeRegistry`
@@ -251,17 +261,9 @@ Add the `GrpcLoggingScopeContextInterceptor` interceptor to your gRPC services (
 
 With on-demand logging enabled, request-response logging only converts message bodies to JSON for log statements which are actually written, so discarded statements cost very little. The interceptors keep a reference to the protobuf message and convert it later, possibly on another thread (the one that flushes the on-demand scope, before the log statement is handed over to the async appender). This is safe because generated protobuf messages are immutable (see [Java Generated Code Guide: Messages](https://protobuf.dev/reference/java/java-generated/#message) and [Protocol Buffer Basics: Java](https://protobuf.dev/getting-started/javatutorial/)), and gRPC's protobuf marshaller does not let received messages refer to its reused read buffer (see [ProtoLiteUtils](https://github.com/grpc/grpc-java/blob/master/protobuf-lite/src/main/java/io/grpc/protobuf/lite/ProtoLiteUtils.java)). Message builders are not thread-safe, so they are converted right away. Messages which are too large to be logged (binary size larger than half of `entur.logging.request-response.max-body-size`) are also converted right away, as that only produces a short description, so that they are not kept in memory until the call completes.
 
-By default, a body is converted just before the on-demand appender hands the log statement over to its (single) worker thread, i.e. on the thread which flushes the on-demand scope, so the worker thread is not burdened with protobuf-to-JSON conversion. To instead leave the conversion to the encoder, use
+By default, a body is converted just before the on-demand appender hands the log statement over to its (single) worker thread, i.e. on the thread which flushes the on-demand scope. With `entur.logging.request-response.grpc.defer-body-mapping-to-encoder=true` (see [request-response logging](#optional-request-response-logging)), the conversion is instead left to the encoder, i.e. the async appender's worker thread, which takes the work off the thread which flushes the scope (i.e. the thread which handles the failing call).
 
-```
-entur.logging.request-response.grpc.defer-body-mapping-to-encoder=true
-```
-
-The body is then converted when the log statement is encoded, which with the starters' appender setup is on the async appender's worker thread. This takes the work off the thread which flushes the scope (i.e. the thread which handles the failing call).
-
-With this enabled, a custom `GrpcPayloadJsonMapper` or body filter must not log: logging on the async appender's worker thread while its queue is full blocks the worker, which is the only thread emptying the queue.
-
-Whichever thread converts the body, it is converted at most once. If a log statement never passes through the on-demand appender, the body is converted when the log statement is encoded. The property has no effect unless on-demand logging is enabled; bodies are then converted right away.
+Whichever thread converts the body, it is converted at most once. If a log statement never passes through the on-demand appender, the body is converted when the log statement is encoded.
 
 Then configure log levels
 

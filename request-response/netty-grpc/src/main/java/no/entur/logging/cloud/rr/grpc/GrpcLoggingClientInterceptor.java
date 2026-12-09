@@ -113,13 +113,13 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 		}
 
 		/**
-		 * Whether mapping a deferred message body to JSON is left to the encoder, i.e. done when the log statement is encoded.
-		 * Has no effect unless {@linkplain #withDeferredBodyMapping(boolean)} is enabled.
+		 * Whether mapping message bodies to JSON is left to the encoder, i.e. done when the log statement is encoded rather
+		 * than on the thread which handles the call. Implies {@linkplain #withDeferredBodyMapping(boolean)}.
 		 * <br><br>
-		 * If false (the default), the body is mapped as soon as the log statement is known to be written, i.e. when the
-		 * on-demand logging appender post-processes it, on the thread which logs or flushes the on-demand logging scope.
-		 * If true, the body is mapped by whatever reads it first, normally the encoder. Which thread that is depends on the
+		 * If true, a body is mapped by whatever reads it first, normally the encoder. Which thread that is depends on the
 		 * logging configuration; behind an async appender it is the appender's worker thread.
+		 * If false (the default) and mapping is deferred, a body is mapped as soon as the log statement is known to be written,
+		 * i.e. when the on-demand logging appender post-processes it, on the thread which logs or flushes the on-demand logging scope.
 		 * <br><br>
 		 * If true, a custom {@linkplain GrpcPayloadJsonMapper} or body filter must not log: logging on the async appender's
 		 * worker thread while the appender's queue is full blocks the worker, which is the only thread emptying the queue.
@@ -170,7 +170,8 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 		this.filters = filters;
 		this.metadataJsonMapper = metadataJsonMapper;
 		this.payloadJsonMapper = payloadJsonMapper;
-		this.deferredBodyMapping = deferredBodyMapping;
+		// leaving mapping to the encoder implies deferring it
+		this.deferredBodyMapping = deferredBodyMapping || deferBodyMappingToEncoder;
 		this.deferBodyMappingToEncoder = deferBodyMappingToEncoder;
 	}
 

@@ -42,8 +42,8 @@ public class RequestResponseGrpcAutoConfiguration extends AbstractRequestRespons
     @Value("${entur.logging.grpc.ondemand.enabled:false}")
     private boolean deferredBodyMapping;
 
-    // a deferred body is by default mapped as soon as the log statement is known to be written;
-    // this leaves the mapping to the encoder (normally on the async appender's worker thread) instead
+    // leave mapping bodies to the encoder (normally on the async appender's worker thread) instead of the thread
+    // which handles the call; works with or without on-demand logging
     @Value("${entur.logging.request-response.grpc.defer-body-mapping-to-encoder:false}")
     private boolean deferBodyMappingToEncoder;
 

@@ -229,16 +229,22 @@ public class DeferredBodyMappingTest {
 	}
 
 	@Test
-	public void deferToEncoderSettingDoesNotAffectEagerMapping() throws Exception {
+	public void deferToEncoderDefersMappingWithoutDeferredBodyMapping() throws Exception {
+		// i.e. without on-demand logging
 		call(false, true);
 
-		assertThat(mapCount.get()).isEqualTo(4);
+		assertThat(mapCount.get()).isEqualTo(0);
 		for (GrpcRequest request : sink.requests) {
-			assertThat(request.getPayload().isMapped()).isTrue();
+			assertThat(request.getPayload().isMapped()).isFalse();
+			assertThat(request.getPayload().isDeferredToEncoder()).isTrue();
+			assertThat(request.getBody()).isEqualTo("{\"message\":\"Hello deferred\"}");
 		}
 		for (GrpcResponse response : sink.responses) {
-			assertThat(response.getPayload().isMapped()).isTrue();
+			assertThat(response.getPayload().isMapped()).isFalse();
+			assertThat(response.getPayload().isDeferredToEncoder()).isTrue();
+			assertThat(response.getBody()).contains("\"message\":\"Hello\"");
 		}
+		assertThat(mapCount.get()).isEqualTo(4);
 	}
 
 	private static ExecutorService newEncoderThread() {
