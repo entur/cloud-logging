@@ -2,15 +2,15 @@
 // and Apache HttpComponents 5 versions. Remove once the plugin ships patched versions.
 buildscript {
     dependencies {
-        classpath(platform("com.fasterxml.jackson:jackson-bom:2.22.3"))
+        classpath(platform("com.fasterxml.jackson:jackson-bom:2.23.0"))
         constraints {
-            classpath("org.apache.httpcomponents.client5:httpclient5:5.6.4") {
+            classpath("org.apache.httpcomponents.client5:httpclient5:5.6.5") {
                 because 'Security issues'
             }
-            classpath("org.apache.httpcomponents.core5:httpcore5:5.4.4") {
+            classpath("org.apache.httpcomponents.core5:httpcore5:5.5") {
                 because 'Security issues'
             }
-            classpath("org.apache.httpcomponents.core5:httpcore5-h2:5.4.4") {
+            classpath("org.apache.httpcomponents.core5:httpcore5-h2:5.5") {
                 because 'Security issues'
             }
         }
@@ -18,9 +18,9 @@ buildscript {
 }
 
 plugins {
-    id 'io.github.ben-manes.versions' version '0.64.0' apply false // ./gradlew dependencyUpdates
-    id "org.sonarqube" version "7.5.0.8588"
-    id 'org.jreleaser' version '1.26.0' apply false
+    id 'io.github.ben-manes.versions' version '0.67.0' apply false // ./gradlew dependencyUpdates
+    id "org.sonarqube" version "7.6.0.18749"
+    id 'org.jreleaser' version '1.27.0' apply false
 }
 
 // Security: the Spring Boot Gradle plugin (declared locally in examples/*) pulls in
@@ -29,10 +29,10 @@ subprojects {
     buildscript {
         dependencies {
             constraints {
-                classpath("tools.jackson.core:jackson-core:3.2.3") {
+                classpath("tools.jackson.core:jackson-core:3.3.0") {
                     because 'Security issues'
                 }
-                classpath("tools.jackson.core:jackson-databind:3.2.3") {
+                classpath("tools.jackson.core:jackson-databind:3.3.0") {
                     because 'Security issues'
                 }
             }
@@ -42,7 +42,7 @@ subprojects {
 
 // Define version variables at root level so they're available everywhere
 ext {
-    springBootVersion = '4.1.1' // https://repo1.maven.org/maven2/org/springframework/boot/spring-boot-dependencies/
+    springBootVersion = '4.2.0' // https://repo1.maven.org/maven2/org/springframework/boot/spring-boot-dependencies/
     // The following versions are managed by Spring Boot BOM (no need to define here):
     // junitJupiterVersion, mockitoVersion, slf4jVersion, logbackVersion, 
     // jacksonVersion, jacksonDatabindVersion, micrometerVersion, janinoVersion,
@@ -53,22 +53,19 @@ ext {
     googleTruthVersion = '1.4.5'
     logbackLogstashVersion = '9.0'
     logbookVersion = '4.2.0'
-    jacksonSyntaxHighlightVersion = '2.0.3'
+    jacksonSyntaxHighlightVersion = '2.0.4'
     logbackLogstashSyntaxHighlightingDecoratorsVersion = '2.0.3'
     commonsIoVersion = '2.22.0'
-    commonsTextVersion = '1.15.0'
-    nettyTcnativeBoringsslStaticVersion = '2.0.84.Final'
 
-    grpcNettyVersion = '1.84.0'
-    grpcVersion = '1.84.0'
-    grpcCommonsVersion = '2.77.0'
+    grpcVersion = '1.86.0'
+    grpcCommonsVersion = '2.82.0'
     grpcProtobufVersion = '4.36.2'
 
     jsonAssertVersion = '0.8.0'
 
     // Security: override the Jackson versions from the Spring Boot BOM.
     // Remove once springBootVersion manages these (or newer) versions.
-    jacksonBomVersion = '3.2.3'
+    jacksonBomVersion = '3.3.0'
 }
 
 // Split projects into buildable: examples and libraries. 
@@ -107,6 +104,7 @@ configure(exampleProjects()) {
         // Use Spring Boot BOM for dependency management
         implementation platform("org.springframework.boot:spring-boot-dependencies:${springBootVersion}")
         implementation platform("tools.jackson:jackson-bom:${jacksonBomVersion}")
+        implementation platform("com.google.protobuf:protobuf-bom:${grpcProtobufVersion}")
     }
 }
 
@@ -124,6 +122,16 @@ configure(libraryProjects()) {
         // This ensures both api and implementation dependencies get pinned versions
         api(platform("org.springframework.boot:spring-boot-dependencies:${springBootVersion}"))
         api(platform("tools.jackson:jackson-bom:${jacksonBomVersion}"))
+        api(platform("io.grpc:grpc-bom:${grpcVersion}"))
+        // protobuf 4.x, also used by protoc in the gRPC modules
+        api(platform("com.google.protobuf:protobuf-bom:${grpcProtobufVersion}"))
+
+        // Keep versions consistent across all modules in this build. Constraints only set
+        // versions, they do not add dependencies (and are not published, see withXml below).
+        constraints {
+            api("com.google.api.grpc:proto-google-common-protos:${grpcCommonsVersion}")
+            api("org.entur.jackson:jackson-tools-syntax-highlight:${jacksonSyntaxHighlightVersion}")
+        }
     }
 }
 

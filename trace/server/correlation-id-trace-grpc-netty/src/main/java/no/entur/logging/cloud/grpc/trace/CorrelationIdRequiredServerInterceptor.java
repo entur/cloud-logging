@@ -41,10 +41,11 @@ public class CorrelationIdRequiredServerInterceptor implements ServerInterceptor
 		@Override
 		public <ReqT, RespT> void onCorrelationIdMissing(ServerCall<ReqT, RespT> call, Metadata m) {
 			String userAgent = m.get(USER_AGENT_KEY);
+			String method = call.getMethodDescriptor().getFullMethodName();
 			if(userAgent != null) {
-				LOGGER.warn("No correlation-id header in call from user-agent " + userAgent + ", returning status " + Code.INVALID_ARGUMENT_VALUE);
+				LOGGER.warn("No correlation-id header in call to " + method + " from user-agent " + userAgent + ", returning status " + Code.INVALID_ARGUMENT_VALUE);
 			} else {
-				LOGGER.warn("No correlation-id header in call from unknown user-agent, returning status " + Code.INVALID_ARGUMENT_VALUE);
+				LOGGER.warn("No correlation-id header in call to " + method + " from unknown user-agent, returning status " + Code.INVALID_ARGUMENT_VALUE);
 			}
 		}
 	}
