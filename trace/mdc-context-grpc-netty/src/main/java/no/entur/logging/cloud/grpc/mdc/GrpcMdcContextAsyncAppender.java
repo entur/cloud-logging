@@ -1,7 +1,7 @@
 package no.entur.logging.cloud.grpc.mdc;
 
+import ch.qos.logback.classic.AsyncAppender;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import no.entur.logging.cloud.appender.AsyncAppender;
 import org.slf4j.MDC;
 
 import java.util.Map;

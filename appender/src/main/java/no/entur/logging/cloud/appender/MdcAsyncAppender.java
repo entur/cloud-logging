@@ -1,5 +1,6 @@
 package no.entur.logging.cloud.appender;
 
+import ch.qos.logback.classic.AsyncAppender;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import org.slf4j.MDC;
 import org.slf4j.spi.MDCAdapter;
