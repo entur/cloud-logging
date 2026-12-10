@@ -4,7 +4,8 @@ import java.util.Map;
 
 /**
  *
- * Default filter, masking authorization, cookie and set-cookie fields
+ * Default filter, masking authorization, cookie and set-cookie fields.
+ * Cookies are only relevant when a proxy (i.e. gRPC-Web) forwards browser headers to the service.
  *
  */
 public class DefaultGrpcMetadataFilter implements GrpcMetadataFilter {
