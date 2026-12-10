@@ -4,6 +4,7 @@ import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Message;
 import com.google.protobuf.MessageOrBuilder;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilter;
+import no.entur.logging.cloud.rr.grpc.filter.GrpcPayloadFilter;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonMapper;
 import tools.jackson.core.io.JsonStringEncoder;
 
@@ -51,6 +52,7 @@ public class GrpcPayload {
     }
 
     protected volatile MessageOrBuilder message;
+    protected final GrpcPayloadFilter payloadFilter;
     protected final GrpcBodyFilter filter;
     protected final GrpcPayloadJsonMapper mapper;
     protected final boolean deferToEncoder;
@@ -81,8 +83,24 @@ public class GrpcPayload {
      */
 
     public GrpcPayload(MessageOrBuilder message, GrpcBodyFilter filter, GrpcPayloadJsonMapper mapper, boolean deferToEncoder) {
+        this(message, GrpcPayloadFilter.NONE, filter, mapper, deferToEncoder);
+    }
+
+    /**
+     * Constructor
+     *
+     * @param message message
+     * @param payloadFilter filter applied while writing the message as JSON
+     * @param filter body filter
+     * @param mapper message to JSON mapper
+     * @param deferToEncoder true if mapping should be left to whatever reads the body first (normally the encoder, when
+     *                       the log statement is encoded), false if the message should be mapped by {@linkplain #prepareForWrite()}.
+     */
+
+    public GrpcPayload(MessageOrBuilder message, GrpcPayloadFilter payloadFilter, GrpcBodyFilter filter, GrpcPayloadJsonMapper mapper, boolean deferToEncoder) {
         // builders are mutable and not thread-safe, so take an immutable snapshot
         this.message = message instanceof Message.Builder builder ? builder.buildPartial() : message;
+        this.payloadFilter = payloadFilter;
         this.filter = filter;
         this.mapper = mapper;
         this.deferToEncoder = deferToEncoder;
@@ -90,6 +108,7 @@ public class GrpcPayload {
 
     protected GrpcPayload(String body) {
         this.message = null;
+        this.payloadFilter = null;
         this.filter = null;
         this.mapper = null;
         this.deferToEncoder = false;
@@ -131,7 +150,7 @@ public class GrpcPayload {
             synchronized (this) {
                 if (!mapped) {
                     try {
-                        body = mapper.map(message, filter);
+                        body = mapper.map(message, payloadFilter, filter);
                     } catch (Throwable e) {
                         if (!describeFailure) {
                             throw e;
