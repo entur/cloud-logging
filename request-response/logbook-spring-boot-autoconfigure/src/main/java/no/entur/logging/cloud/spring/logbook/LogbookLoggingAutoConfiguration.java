@@ -32,6 +32,14 @@ import java.util.List;
 public class LogbookLoggingAutoConfiguration extends AbstractLogbookLoggingAutoConfiguration {
 
     public LogbookLoggingAutoConfiguration(LogbookProperties properties, @Value("${entur.logging.request-response.logbook.default-excludes:true}") boolean defaultExcludes) {
+        // when no headers are configured, Logbook only obfuscates Authorization; add cookies as well
+        List<String> obfuscateHeaders = properties.getObfuscate().getHeaders();
+        if(obfuscateHeaders.isEmpty()) {
+            obfuscateHeaders.add("Authorization");
+            obfuscateHeaders.add("Cookie");
+            obfuscateHeaders.add("Set-Cookie");
+        }
+
         // this somewhat of a hack for getting default excludes appended to the app configuration
 
         if(defaultExcludes) {
