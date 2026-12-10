@@ -1,6 +1,6 @@
 plugins {
-    id 'org.springframework.boot' version '4.1.1'
-    id "com.google.protobuf" version "0.10.0"
+    id 'org.springframework.boot' version '4.2.0'
+    id "com.google.protobuf" version "0.10.1"
 }
 
 configurations {
@@ -25,7 +25,7 @@ test {
 }
 
 dependencies {
-    otelAgent "io.opentelemetry.javaagent:opentelemetry-javaagent:2.32.0"
+    otelAgent "io.opentelemetry.javaagent:opentelemetry-javaagent:2.34.0"
 
     implementation project(':on-demand:on-demand-spring-boot-starter-grpc')
     implementation project(':gcp:spring-boot-starter-gcp-grpc-spring')

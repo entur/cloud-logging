@@ -197,11 +197,24 @@ Optionally also configure the `OrderedGrpcLoggingClientInterceptor` order using
 entur.logging.request-response.grpc.client.interceptor-order=0
 ```
 
+Message bodies are converted to JSON on the thread which handles the call. To instead leave the conversion to the encoder, use
+
+```
+entur.logging.request-response.grpc.defer-body-mapping-to-encoder=true
+```
+
+The body is then converted when the log statement is encoded, which with the starters' appender setup is on the async appender's (single) worker thread. This takes the protobuf-to-JSON conversion off the thread which handles the call. The interceptors keep a reference to the protobuf message until then; see [on-demand logging](#optional-on-demand-logging) for why that is safe. Each body is converted at most once. Capacity is not a concern: one thread converts roughly 200 MB of JSON per second (about 5 µs per KB for typical messages, measured on a developer machine), far more than the log pipeline can ship.
+
+> [!NOTE]
+> Whenever bodies are converted later (with on-demand logging, or with `defer-body-mapping-to-encoder=true`), a custom `GrpcPayloadJsonMapper` or body filter
+> * might run on another thread than the one which handles the call, so it must not depend on that thread's state, such as the MDC, the gRPC `Context` or other ThreadLocals.
+> * must not log while it converts a body. With `defer-body-mapping-to-encoder=true` it runs on the async appender's worker thread, which is the only thread emptying the log queue; logging there while the queue is full would make the worker wait forever for space, and soon every thread which logs would block too, i.e. the application would hang.
+
 Also create your own beans for 
 
  * `JsonFormat.TypeRegistry`
  * `GrpcStatusMapper`
-* `GrpcPayloadJsonMapper`
+* `GrpcPayloadJsonMapper` (bodies are only converted later if it implements `isDeferrable(..)`; it must not log while it converts a body later, see the note above)
 * `GrpcMetadataJsonMapper`
 * `GrpcServerLoggingFilters`
 * `GrpcClientLoggingFilters`
@@ -301,6 +314,10 @@ entur.logging.grpc.ondemand.enabled=true
 
 Add the `GrpcLoggingScopeContextInterceptor` interceptor to your gRPC services (see [examples](../examples) for guidance on interceptor ordering).
 
+With on-demand logging enabled, message bodies are only converted to JSON for log statements which are actually written, so discarded statements cost very little. A body is converted when the on-demand scope is flushed, on the flushing thread, or by the encoder with `entur.logging.request-response.grpc.defer-body-mapping-to-encoder=true` (see [request-response logging](#optional-request-response-logging)). The scope is flushed before a failing call returns its status, so converting the bodies there adds to that call's response time (about 5 µs per KB of JSON); `defer-body-mapping-to-encoder=true` moves the conversion to the encoder.
+
+Until then, the interceptors keep a reference to the protobuf message. This is safe because generated protobuf messages are immutable (see [Java Generated Code Guide: Messages](https://protobuf.dev/reference/java/java-generated/#message)) and received messages do not share gRPC's read buffer (see [ProtoLiteUtils](https://github.com/grpc/grpc-java/blob/master/protobuf-lite/src/main/java/io/grpc/protobuf/lite/ProtoLiteUtils.java)). Message builders, and messages too large to be logged, are converted right away.
+
 Then configure log levels
 
 ```
@@ -341,23 +358,15 @@ which allows for additional logging in the presence of certain gRPC headers.
 For 'classic' one-line log output when running a server locally, additionally add the logging test artifacts to the main scope during local execution only.
 
 * Maven: Use profiles
-* Gradle:
-    * Use configurations, and/or
-    * add dependencies directly to task
+* Gradle: add them to the `developmentOnly` configuration of the Spring Boot Gradle plugin. These dependencies are on the `bootRun` classpath, but are not packaged by `bootJar` (and are not on the test classpath).
 
 <details>
   <summary>Gradle bootRun example</summary>
 
 ```groovy
-tasks.register("logPlainly") {
-   dependencies {
-      implementation("no.entur.logging.cloud:request-response-spring-boot-starter-gcp-grpc-spring-test")
-      implementation("no.entur.logging.cloud:spring-boot-starter-gcp-grpc-spring-test")
-   }
-}
-
-tasks.withType(JavaExec).configureEach {
-   dependsOn("logPlainly")
+dependencies {
+   developmentOnly("no.entur.logging.cloud:request-response-spring-boot-starter-gcp-grpc-spring-test")
+   developmentOnly("no.entur.logging.cloud:spring-boot-starter-gcp-grpc-spring-test")
 }
 ```
 
