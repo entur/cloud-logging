@@ -1,5 +1,13 @@
 [![Maven Central](https://img.shields.io/maven-central/v/no.entur.logging.cloud/api.svg)](https://mvnrepository.com/artifact/no.entur.logging.cloud)
 
+This is the 7.x legacy branch
+
+For the latest version, see the main branch.
+
+This branch vs later versions:
+
+ * Azure support
+
 # cloud-logging
 Logging libraries for JVM applications. Goals
 
