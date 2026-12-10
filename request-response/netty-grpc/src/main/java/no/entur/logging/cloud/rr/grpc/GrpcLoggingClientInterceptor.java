@@ -24,6 +24,7 @@ package no.entur.logging.cloud.rr.grpc;
  */
 
 import com.google.protobuf.AbstractMessage;
+import com.google.protobuf.Message;
 import com.google.protobuf.MessageOrBuilder;
 import io.grpc.CallOptions;
 import io.grpc.Channel;
@@ -41,6 +42,7 @@ import no.entur.logging.cloud.rr.grpc.mapper.GrpcMetadataJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonMapper;
 import no.entur.logging.cloud.rr.grpc.message.GrpcConnect;
 import no.entur.logging.cloud.rr.grpc.message.GrpcDisconnect;
+import no.entur.logging.cloud.rr.grpc.message.GrpcPayload;
 import no.entur.logging.cloud.rr.grpc.message.GrpcRequest;
 import no.entur.logging.cloud.rr.grpc.message.GrpcResponse;
 import org.slf4j.Logger;
@@ -73,6 +75,10 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 
 		private GrpcSink sink;
 
+		private boolean deferredBodyMapping;
+
+		private boolean deferBodyMappingToEncoder;
+
 		public Builder withFilters(GrpcClientLoggingFilters filters) {
 			this.filters = filters;
 			return this;
@@ -93,6 +99,51 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 			return this;
 		}
 
+		/**
+		 * Defer mapping message bodies to JSON until the log statement is actually written.
+		 * Saves work when log statements are discarded, i.e. by on-demand logging.
+		 * <br><br>
+		 * Only messages for which {@linkplain GrpcPayloadJsonMapper#isDeferrable(MessageOrBuilder)} returns true are deferred.
+		 * The on-demand logging appender ({@code LoggingScopeAsyncAppender}) maps a deferred body as soon as the log statement is
+		 * known to be written; with other appenders it is mapped when the log statement is encoded, as with
+		 * {@linkplain #withDeferBodyMappingToEncoder(boolean)}, and the same restrictions apply. A deferred body might be mapped
+		 * on another thread than the one which handles the call, so a custom mapper or body filter must not depend on that
+		 * thread's state, such as the MDC, the gRPC {@code Context} or other ThreadLocals.
+		 * <br><br>
+		 * A mapper or body filter must not log while mapping a deferred body.
+		 *
+		 * @param deferredBodyMapping true if mapping should be deferred
+		 * @return this builder
+		 */
+
+		public Builder withDeferredBodyMapping(boolean deferredBodyMapping) {
+			this.deferredBodyMapping = deferredBodyMapping;
+			return this;
+		}
+
+		/**
+		 * Whether mapping message bodies to JSON is left to the encoder, i.e. done when the log statement is encoded rather
+		 * than on the thread which handles the call. Implies {@linkplain #withDeferredBodyMapping(boolean)}.
+		 * <br><br>
+		 * If true, a body is mapped by whatever reads it first, normally the encoder. Which thread that is depends on the
+		 * logging configuration; behind an async appender it is the appender's worker thread.
+		 * If false (the default) and mapping is deferred, a body is mapped as soon as the log statement is known to be written,
+		 * i.e. when the on-demand logging appender post-processes it, on the thread which logs or flushes the on-demand logging scope.
+		 * <br><br>
+		 * If true, a custom {@linkplain GrpcPayloadJsonMapper} or body filter runs on the async appender's worker thread, which is
+		 * the only thread emptying the log queue. Logging there while the queue is full would block the worker for good, and then
+		 * every thread which logs, so a mapper or body filter must
+		 * not log while mapping a deferred body.
+		 *
+		 * @param deferBodyMappingToEncoder true if mapping should be left to the encoder
+		 * @return this builder
+		 */
+
+		public Builder withDeferBodyMappingToEncoder(boolean deferBodyMappingToEncoder) {
+			this.deferBodyMappingToEncoder = deferBodyMappingToEncoder;
+			return this;
+		}
+
 		public GrpcLoggingClientInterceptor build() {
 			if(payloadJsonMapper == null) {
 				throw new IllegalStateException();
@@ -107,7 +158,7 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 				throw new IllegalStateException();
 			}
 
-			return new GrpcLoggingClientInterceptor(sink, filters, metadataJsonMapper, payloadJsonMapper);
+			return new GrpcLoggingClientInterceptor(sink, filters, metadataJsonMapper, payloadJsonMapper, deferredBodyMapping, deferBodyMappingToEncoder);
 		}
 	}
 
@@ -117,11 +168,22 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 	protected final GrpcPayloadJsonMapper payloadJsonMapper;
 	protected final GrpcSink sink;
 
+	protected final boolean deferredBodyMapping;
+
+	protected final boolean deferBodyMappingToEncoder;
+
 	public GrpcLoggingClientInterceptor(GrpcSink sink, GrpcClientLoggingFilters filters, GrpcMetadataJsonMapper metadataJsonMapper, GrpcPayloadJsonMapper payloadJsonMapper) {
+		this(sink, filters, metadataJsonMapper, payloadJsonMapper, false, false);
+	}
+
+	public GrpcLoggingClientInterceptor(GrpcSink sink, GrpcClientLoggingFilters filters, GrpcMetadataJsonMapper metadataJsonMapper, GrpcPayloadJsonMapper payloadJsonMapper, boolean deferredBodyMapping, boolean deferBodyMappingToEncoder) {
 		this.sink = sink;
 		this.filters = filters;
 		this.metadataJsonMapper = metadataJsonMapper;
 		this.payloadJsonMapper = payloadJsonMapper;
+		// leaving mapping to the encoder implies deferring it
+		this.deferredBodyMapping = deferredBodyMapping || deferBodyMappingToEncoder;
+		this.deferBodyMappingToEncoder = deferBodyMappingToEncoder;
 	}
 
 	@Override
@@ -190,17 +252,23 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 
 								int count = responseCounter.incrementAndGet();
 
-								String body = null;
-								try {
-									body = payloadJsonMapper.map(m, filter.getResponseBodyFilter());
-								} catch (Throwable e) {
-									// came from others, log as info
-									log.info("Cannot format protobuf response message", e);
+								GrpcPayload payload;
+								if (isDeferredBodyMapping(m)) {
+									payload = new GrpcPayload(m, filter.getResponseBodyFilter(), payloadJsonMapper, deferBodyMappingToEncoder);
+								} else {
+									String body = null;
+									try {
+										body = payloadJsonMapper.map(m, filter.getResponseBodyFilter());
+									} catch (Throwable e) {
+										// came from others, log as info
+										log.info("Cannot format protobuf response message", e);
+									}
+									payload = GrpcPayload.of(body);
 								}
 
 								long duration = System.currentTimeMillis() - timestamp;
 
-								GrpcResponse responseMessage = new GrpcResponse(responseHeaders, remoteAddress, path, body, "remote", count, Status.Code.OK, duration);
+								GrpcResponse responseMessage = GrpcResponse.of(responseHeaders, remoteAddress, path, payload, "remote", count, Status.Code.OK, duration);
 
 								sink.responseMessage(responseMessage);
 							} else if (filter.isDisconnect()) {
@@ -275,15 +343,21 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 
 					int count = requestCounter.incrementAndGet();
 
-					String body = null;
-					try {
-						body = payloadJsonMapper.map(m, filter.getRequestBodyFilter());
-					} catch (Throwable e) {
-						// came from us, so log as warn
-						log.warn("Cannot format protobuf request message", e);
+					GrpcPayload payload;
+					if (isDeferredBodyMapping(m)) {
+						payload = new GrpcPayload(m, filter.getRequestBodyFilter(), payloadJsonMapper, deferBodyMappingToEncoder);
+					} else {
+						String body = null;
+						try {
+							body = payloadJsonMapper.map(m, filter.getRequestBodyFilter());
+						} catch (Throwable e) {
+							// came from us, so log as warn
+							log.warn("Cannot format protobuf request message", e);
+						}
+						payload = GrpcPayload.of(body);
 					}
 
-					GrpcRequest requestMessage = new GrpcRequest(requestHeaders, null, path, body, "local", count, -1L);
+					GrpcRequest requestMessage = GrpcRequest.of(requestHeaders, null, path, payload, "local", count, -1L);
 
 					sink.requestMessage(requestMessage);
 				} else if (filter.isDisconnect()) {
@@ -305,6 +379,19 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 			}
 		}
 		return null;
+	}
+
+	protected boolean isDeferredBodyMapping(MessageOrBuilder message) {
+		// builders are mutable, and too large messages are cheap to map (and would be retained), so map them right away
+		if (!deferredBodyMapping || !(message instanceof Message)) {
+			return false;
+		}
+		try {
+			return payloadJsonMapper.isDeferrable(message);
+		} catch (Throwable e) {
+			// map right away instead, where mapping failures are handled without failing the call
+			return false;
+		}
 	}
 
 	private Map<String, Object> toHeaders(Status status, Metadata trailers, GrpcMetadataFilter filter) {
