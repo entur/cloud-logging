@@ -4,7 +4,7 @@ import java.util.Map;
 
 /**
  *
- * Default filter, masking authorization field
+ * Default filter, masking authorization, cookie and set-cookie fields
  *
  */
 public class DefaultGrpcMetadataFilter implements GrpcMetadataFilter {
@@ -17,7 +17,7 @@ public class DefaultGrpcMetadataFilter implements GrpcMetadataFilter {
 
     @Override
     public Object filterMetadataKey(String key, Object value) {
-        if(key.equals("authorization")) {
+        if(key.equals("authorization") || key.equals("cookie") || key.equals("set-cookie")) {
             return FilterUtils.toSHA(value.toString());
         }
         return value;
