@@ -40,6 +40,15 @@ public class RequestResponseGrpcAutoConfiguration extends AbstractRequestRespons
     @Value("${entur.logging.request-response.grpc.client.interceptor-order:0}")
     private int clientInterceptorOrder;
 
+    // on-demand logging discards most log statements, so only map bodies to JSON for those which are written
+    @Value("${entur.logging.grpc.ondemand.enabled:false}")
+    private boolean deferredBodyMapping;
+
+    // leave mapping bodies to the encoder (normally on the async appender's worker thread) instead of the thread
+    // which handles the call; works with or without on-demand logging
+    @Value("${entur.logging.request-response.grpc.defer-body-mapping-to-encoder:false}")
+    private boolean deferBodyMappingToEncoder;
+
     protected int getMaxBodySize() {
         if(maxBodySize == -1) {
             return grpcLoggingCloudProperties.getMaxBodySize();
@@ -99,7 +108,7 @@ public class RequestResponseGrpcAutoConfiguration extends AbstractRequestRespons
     @Bean
     @ConditionalOnMissingBean(OrderedGrpcLoggingClientInterceptor.class)
     public OrderedGrpcLoggingClientInterceptor orderedGrpcLoggingClientInterceptor(GrpcPayloadJsonMapper grpcPayloadJsonMapper, GrpcMetadataJsonMapper grpcMetadataJsonMapper, GrpcSink grpcSink, GrpcClientLoggingFilters grpcServiceLoggingFilters) {
-        return new OrderedGrpcLoggingClientInterceptor(grpcSink, grpcServiceLoggingFilters, grpcMetadataJsonMapper, grpcPayloadJsonMapper, clientInterceptorOrder);
+        return new OrderedGrpcLoggingClientInterceptor(grpcSink, grpcServiceLoggingFilters, grpcMetadataJsonMapper, grpcPayloadJsonMapper, deferredBodyMapping, deferBodyMappingToEncoder, clientInterceptorOrder);
     }
 
     @Bean

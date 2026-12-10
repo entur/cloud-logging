@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-`cloud-logging` is a multi-module Gradle project providing JVM logging libraries for GCP and Azure, built on SLF4J 2, Logback, and Logback Logstash. It is **not** a generic logging library — it is specifically designed to produce structured JSON logs consumed by GCP Cloud Logging (via Fluentbit) and Azure Monitor.
+`cloud-logging` is a multi-module Gradle project providing JVM logging libraries for GCP, built on SLF4J 2, Logback, and Logback Logstash. It is **not** a generic logging library — it is specifically designed to produce structured JSON logs consumed by GCP Cloud Logging (via Fluentbit).
 
 ## Build & Test
 
@@ -25,16 +25,13 @@
 - `api/` – SLF4J `Logger`-wrapper (`DevOpsLogger`) with additional severity levels: `errorTellMeTomorrow`, `errorInterruptMyDinner`, `errorWakeMeUpRightNow`
 - `appender/` – Core Logback async appender with MDC support and on-demand logging scope
 - `gcp/` – GCP-specific Spring Boot starters, autoconfiguration, and Stackdriver/Cloud Logging encoder
-- `azure/` – Azure-specific Spring Boot starters, autoconfiguration, and Azure Monitor encoder
 - `request-response/` – Logbook-based for REST services. Custom gRPC request/response logging.
 - `on-demand/` – Selective on-demand logging: caches log statements per request and only emits them for failed/slow/flagged requests
 - `trace/` – Correlation-id and MDC tracing for HTTP and gRPC
-- `micrometer/` – Log severity metrics (GCP and Azure variants)
+- `micrometer/` – Shared log severity metrics (`DevOpsLogbackMetrics`); GCP implementation in `gcp/micrometer-gcp`
 - `test/` – Test utilities: Logback test configuration, JUnit 5 extensions
-- `examples/` – Runnable Spring Boot example applications (web and gRPC, GCP and Azure)
+- `examples/` – Runnable Spring Boot example applications (web and gRPC)
 - `bom/` – Bill of Materials for consumer dependency management
-
-The `gcp/` and `azure/` modules are **mirrors** of each other in structure and feature set. When adding a feature to one, add the equivalent to the other.
 
 ## Key Versions
 
@@ -50,9 +47,7 @@ Dependency versions are managed centrally in the root `build.gradle` `ext` block
 - **Never add a `logback.xml` or `logback-spring.xml` manually** — the starters provide these via classpath resources; a second file causes undefined behaviour
 - Log levels are configured via Spring properties (`logging.level.root`, `logging.level.<package>`)
 
-## Log Format and Cloud Platform Mapping
-
-### GCP (Google Cloud Logging / Stackdriver)
+## Log Format and GCP Mapping (Google Cloud Logging / Stackdriver)
 
 Logs are written as JSON to stdout/stderr. Fluentbit on GKE forwards them to Cloud Logging as `jsonPayload`. The encoder (`StackdriverLogstashEncoder`) maps:
 
@@ -71,15 +66,6 @@ External docs:
 - [GCP LogEntry reference](https://cloud.google.com/logging/docs/reference/v2/rest/v2/LogEntry)
 - [GCP Log severity levels](https://cloud.google.com/logging/docs/reference/v2/rest/v2/LogEntry#LogSeverity)
 - [GCP Error Reporting log format](https://cloud.google.com/error-reporting/docs/formatting-error-messages)
-
-### Azure (Azure Monitor / Application Insights)
-
-Logs are written as JSON to stdout/stderr and ingested by the Azure Monitor agent. The encoder (`AzureLogstashEncoder`) adds a `serviceContext` field populated from the `HOSTNAME` environment variable.
-
-External docs:
-- [Azure Monitor Logs overview](https://learn.microsoft.com/en-us/azure/azure-monitor/logs/data-platform-logs)
-- [Azure Monitor log standard columns](https://learn.microsoft.com/en-us/azure/azure-monitor/logs/log-standard-columns)
-- [Application Insights structured logging](https://learn.microsoft.com/en-us/azure/azure-monitor/app/structured-logging)
 
 ## On-Demand Logging
 
@@ -107,5 +93,4 @@ It caches all log statements per request and either discards them (happy path) o
 
 1. Create the module directory and `build.gradle`
 2. Register it in `settings.gradle` under the appropriate group (`include 'gcp:my-new-module'`)
-3. If platform-specific, add the equivalent module for the other cloud platform
-4. Add it to `bom/build.gradle` if it is a consumer-facing artifact
+3. Add it to `bom/build.gradle` if it is a consumer-facing artifact
