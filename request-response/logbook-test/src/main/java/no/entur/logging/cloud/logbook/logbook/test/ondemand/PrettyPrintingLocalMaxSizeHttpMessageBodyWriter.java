@@ -34,7 +34,7 @@ public class PrettyPrintingLocalMaxSizeHttpMessageBodyWriter implements HttpMess
         // must parse body regardless, so do filtering and well-formed validation in a single operation
         String wellformed = filterMaxSize(input);
 
-        if (wellformed != null) {
+        if (wellformed != null && !wellformed.isEmpty()) {
             return new HttpMessageStateResult(true, wellformed);
         } else {
             String result = new String(input, 0, Math.min(maxSize, input.length), StandardCharsets.UTF_8);
