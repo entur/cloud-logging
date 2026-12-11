@@ -1,15 +1,33 @@
 <configuration>
 
-    <include resource="logback/logback-spring-test.xml" />
+    <!--
+        Optional AI mode: with the artifact spring-boot-starter-gcp-ai-test on the test classpath, -Dentur.logging.ai.enabled=true
+        routes all logging to compact files, see logback/logback-ai.xml in that artifact. Without it, the flag changes nothing.
+    -->
+    <define name="entur.logging.ai.available" class="ch.qos.logback.core.property.ResourceExistsPropertyDefiner">
+        <resource>logback/logback-ai.xml</resource>
+    </define>
+    <condition class="ch.qos.logback.core.boolex.ExpressionPropertyCondition">
+        <expression>propertyEquals("entur.logging.ai.enabled", "true") &amp;&amp; propertyEquals("entur.logging.ai.available", "true")</expression>
+    </condition>
 
-    <appender name="STDOUT_ASYNC" class="no.entur.logging.cloud.logback.logstash.test.CompositeConsoleAsyncAppenderLogging">
-        <discardingThreshold>0</discardingThreshold>
-        <maxFlushTime>0</maxFlushTime>
-        <appender-ref ref="STDOUT" />
-    </appender>
+    <if>
+        <then>
+            <include resource="logback/logback-ai.xml" />
+        </then>
+        <else>
+            <include resource="logback/logback-spring-test.xml" />
 
-    <root>
-        <appender-ref ref="STDOUT_ASYNC" />
-    </root>
+            <appender name="STDOUT_ASYNC" class="no.entur.logging.cloud.logback.logstash.test.CompositeConsoleAsyncAppenderLogging">
+                <discardingThreshold>0</discardingThreshold>
+                <maxFlushTime>0</maxFlushTime>
+                <appender-ref ref="STDOUT" />
+            </appender>
+
+            <root>
+                <appender-ref ref="STDOUT_ASYNC" />
+            </root>
+        </else>
+    </if>
 
 </configuration>
