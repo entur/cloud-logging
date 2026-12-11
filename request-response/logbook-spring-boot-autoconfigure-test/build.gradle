@@ -11,8 +11,9 @@ dependencies {
     api("org.slf4j:slf4j-api")
     api("org.springframework.boot:spring-boot-autoconfigure")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation("org.zalando:logbook-test:${logbookVersion}")
+    testImplementation project(':request-response:request-response-spring-boot-autoconfigure-web')
+    testImplementation project(':on-demand:on-demand-spring-boot-starter-web')
 }
-
-
 
 

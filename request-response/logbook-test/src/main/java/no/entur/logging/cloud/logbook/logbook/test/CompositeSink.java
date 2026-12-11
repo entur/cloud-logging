@@ -78,6 +78,18 @@ public class CompositeSink implements Sink {
         this.machineReadableJsonSink = machineReadableJsonSink;
     }
 
+    public Sink getHumanReadablePlainSink() {
+        return humanReadablePlainSink;
+    }
+
+    public Sink getHumanReadableJsonSink() {
+        return humanReadableJsonSink;
+    }
+
+    public Sink getMachineReadableJsonSink() {
+        return machineReadableJsonSink;
+    }
+
     @Override
     public boolean isActive() {
         return machineReadableJsonSink.isActive();
