@@ -135,7 +135,6 @@ Please note:
     entur.logging.request-response.max-body-size=<bytes>
     entur.logging.request-response.max-size=<bytes>
     ```
-    The effective `max-body-size` must not exceed `max-size`. If you lower `max-size` below the default body limit, lower `max-body-size` too; otherwise the Logbook sink builder throws `IllegalStateException`.
     See also: [Too long lines](troubleShooting.md#too-long-lines).
 
 Some Logbook excludes ([actuator, openapi](https://github.com/entur/cloud-logging/blob/main/request-response/logbook-spring-boot-autoconfigure/src/main/java/no/entur/logging/cloud/spring/logbook/LogbookLoggingAutoConfiguration.java)) are included by default. They only apply to incoming requests, i.e. calls to the application's own `/actuator/health`. Outgoing requests made by the application, for example calls to another service's actuator or OpenAPI endpoints, are still logged. Disable the default excludes using

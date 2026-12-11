@@ -6,6 +6,7 @@ import no.entur.logging.cloud.logbook.util.MaxSizeJsonFilter;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.PrettyPrinter;
+import tools.jackson.core.json.JsonFactory;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -34,7 +35,7 @@ public class PrettyPrintingLocalMaxSizeHttpMessageBodyWriter implements HttpMess
         // must parse body regardless, so do filtering and well-formed validation in a single operation
         String wellformed = filterMaxSize(input);
 
-        if (wellformed != null && !wellformed.isEmpty()) {
+        if (wellformed != null) {
             return new HttpMessageStateResult(true, wellformed);
         } else {
             String result = new String(input, 0, Math.min(maxSize, input.length), StandardCharsets.UTF_8);
@@ -54,10 +55,12 @@ public class PrettyPrintingLocalMaxSizeHttpMessageBodyWriter implements HttpMess
 
             PrettyPrinter prettyPrinter = generator.getPrettyPrinter();
             if (prettyPrinter == null) {
-                generator.writeRawValue(output.getBody());
+                generator.writeRawValue(new String(input, StandardCharsets.UTF_8));
             } else {
+                JsonFactory factory = jsonMapper.tokenStreamFactory();
+
                 // append to existing tree event by event
-                try (final JsonParser parser = jsonMapper.createParser(output.getBody())) {
+                try (final JsonParser parser = factory.createParser(input)) {
                     while (parser.nextToken() != null) {
                         generator.copyCurrentEvent(parser);
                     }

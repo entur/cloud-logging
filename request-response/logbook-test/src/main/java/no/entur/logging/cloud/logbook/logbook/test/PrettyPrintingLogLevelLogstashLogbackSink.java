@@ -19,7 +19,12 @@ public class PrettyPrintingLogLevelLogstashLogbackSink extends AbstractLogLevelL
     public static class Builder extends AbstractSinkBuilder<Builder, Builder> {
 
         public PrettyPrintingLogLevelLogstashLogbackSink build() {
-            validateSizeLimits();
+            if (maxBodySize == -1) {
+                throw new IllegalStateException("Expected max body size");
+            }
+            if (maxSize == -1) {
+                throw new IllegalStateException("Expected max size");
+            }
             if (logger == null) {
                 throw new IllegalStateException("Expected logger");
             }
@@ -39,7 +44,7 @@ public class PrettyPrintingLogLevelLogstashLogbackSink extends AbstractLogLevelL
                 remoteHttpMessageContextSupplier = new DefaultRemoteHttpMessageContextSupplier();
             }
             return new PrettyPrintingLogLevelLogstashLogbackSink(loggerToBiConsumer(), logEnabledToBooleanSupplier(),
-                    jsonMapper, maxBodySize, remoteHttpMessageContextSupplier, server, client);
+                    jsonMapper, Math.min(maxBodySize, maxSize), remoteHttpMessageContextSupplier, server, client);
         }
     }
 

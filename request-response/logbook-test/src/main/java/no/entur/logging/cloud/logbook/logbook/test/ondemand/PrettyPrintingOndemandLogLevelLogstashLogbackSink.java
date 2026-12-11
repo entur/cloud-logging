@@ -32,7 +32,12 @@ public class PrettyPrintingOndemandLogLevelLogstashLogbackSink extends AbstractO
     public static class BuilderAsync extends AbstractOndemandSinkBuilder<BuilderAsync, BuilderAsync> {
 
         public PrettyPrintingOndemandLogLevelLogstashLogbackSink build() {
-            validateSizeLimits();
+            if (maxBodySize == -1) {
+                throw new IllegalStateException("Expected max body size");
+            }
+            if (maxSize == -1) {
+                throw new IllegalStateException("Expected max size");
+            }
             if (logger == null) {
                 throw new IllegalStateException("Expected logger");
             }
