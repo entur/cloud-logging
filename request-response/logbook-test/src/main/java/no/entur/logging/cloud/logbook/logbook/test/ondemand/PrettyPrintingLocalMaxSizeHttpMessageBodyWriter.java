@@ -6,7 +6,6 @@ import no.entur.logging.cloud.logbook.util.MaxSizeJsonFilter;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.PrettyPrinter;
-import tools.jackson.core.json.JsonFactory;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -55,12 +54,10 @@ public class PrettyPrintingLocalMaxSizeHttpMessageBodyWriter implements HttpMess
 
             PrettyPrinter prettyPrinter = generator.getPrettyPrinter();
             if (prettyPrinter == null) {
-                generator.writeRawValue(new String(input, StandardCharsets.UTF_8));
+                generator.writeRawValue(output.getBody());
             } else {
-                JsonFactory factory = jsonMapper.tokenStreamFactory();
-
                 // append to existing tree event by event
-                try (final JsonParser parser = factory.createParser(input)) {
+                try (final JsonParser parser = jsonMapper.createParser(output.getBody())) {
                     while (parser.nextToken() != null) {
                         generator.copyCurrentEvent(parser);
                     }
