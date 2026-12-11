@@ -23,12 +23,13 @@ import tools.jackson.core.json.JsonFactory;
 
 import java.io.StringWriter;
 
+import no.entur.logging.cloud.appender.scope.LoggingScopePostProcessing;
 import no.entur.logging.cloud.logbook.LogLevelLogstashLogbackSink;
+import no.entur.logging.cloud.logbook.RequestResponseSingleFieldAppendingMarker;
 import no.entur.logging.cloud.logbook.logbook.test.CompositeSink;
 import no.entur.logging.cloud.logbook.logbook.test.PrettyPrintingLogLevelLogstashLogbackSink;
 import no.entur.logging.cloud.logbook.logbook.test.ondemand.PrettyPrintingOndemandLogLevelLogstashLogbackSink;
 import no.entur.logging.cloud.logbook.ondemand.OndemandLogLevelLogstashLogbackSink;
-import no.entur.logging.cloud.logbook.ondemand.RequestOndemandSingleFieldAppendingMarker;
 import no.entur.logging.cloud.logbook.ondemand.state.HttpMessageState;
 import no.entur.logging.cloud.logbook.ondemand.state.RequestHttpMessageStateSupplierSource;
 import no.entur.logging.cloud.logbook.ondemand.state.ResponseHttpMessageStateSupplierSource;
@@ -95,14 +96,15 @@ public class LogbookLoggingTestAutoConfigurationTest {
                     OndemandLogLevelLogstashLogbackSink machineReadableSink =
                             (OndemandLogLevelLogstashLogbackSink) sink.getMachineReadableJsonSink();
 
-                    RequestOndemandSingleFieldAppendingMarker marker = machineReadableSink.createRequestMarker(
+                    RequestResponseSingleFieldAppendingMarker marker = machineReadableSink.createRequestMarker(
                             MockHttpRequest.create()
                                     .withOrigin(Origin.REMOTE)
                                     .withPath("/api/entity")
                                     .withContentType("application/json")
                                     .withBodyAsString("{\"message\":\"deferred\"}"));
 
-                    marker.performPostProcessing();
+                    assertThat(marker).isInstanceOf(LoggingScopePostProcessing.class);
+                    ((LoggingScopePostProcessing) marker).performPostProcessing();
 
                     assertThat(write(marker)).contains("\"body\":{\"message\":\"deferred\"}");
                 });
