@@ -330,7 +330,7 @@ abstract class JacksonAlignmentRule implements ComponentMetadataRule {
 abstract class JunitAlignmentRule implements ComponentMetadataRule {
     void execute(ComponentMetadataContext ctx) {
         ctx.details.with {
-            if (id.group.startsWith("org.junit.jupiter ")) {
+            if (id.group.startsWith("org.junit.jupiter")) {
                 belongsTo("org.junit.jupiter:junit-virtual-platform:${id.version}")
             }
         }
