@@ -27,12 +27,7 @@ public class OndemandLogLevelLogstashLogbackSink extends AbstractOndemandLogLeve
     public static class BuilderAsync extends AbstractOndemandSinkBuilder<BuilderAsync, BuilderAsync> {
 
         public OndemandLogLevelLogstashLogbackSink build() {
-            if (maxBodySize == -1) {
-                throw new IllegalStateException("Expected max body size");
-            }
-            if (maxSize == -1) {
-                throw new IllegalStateException("Expected max size");
-            }
+            validateSizeLimits();
             if (logger == null) {
                 throw new IllegalStateException("Expected logger");
             }

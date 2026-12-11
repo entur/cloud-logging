@@ -31,12 +31,7 @@ public class LogLevelLogstashLogbackSink extends AbstractLogLevelLogstashLogback
     public static class Builder extends AbstractSinkBuilder<Builder, Builder> {
 
         public LogLevelLogstashLogbackSink build() {
-            if (maxBodySize == -1) {
-                throw new IllegalStateException("Expected max body size");
-            }
-            if (maxSize == -1) {
-                throw new IllegalStateException("Expected max size");
-            }
+            validateSizeLimits();
             if (logger == null) {
                 throw new IllegalStateException("Expected logger");
             }
@@ -56,7 +51,7 @@ public class LogLevelLogstashLogbackSink extends AbstractLogLevelLogstashLogback
                 remoteHttpMessageContextSupplier = new DefaultRemoteHttpMessageContextSupplier();
             }
             return new LogLevelLogstashLogbackSink(loggerToBiConsumer(), logEnabledToBooleanSupplier(), jsonMapper,
-                    Math.min(maxBodySize, maxSize), remoteHttpMessageContextSupplier, server, client);
+                    maxBodySize, remoteHttpMessageContextSupplier, server, client);
         }
     }
 

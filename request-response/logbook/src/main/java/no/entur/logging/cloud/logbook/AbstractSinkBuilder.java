@@ -63,6 +63,18 @@ public abstract class AbstractSinkBuilder<B, E extends AbstractSinkBuilder<B, E>
         return (B) this;
     }
 
+    protected void validateSizeLimits() {
+        if (maxBodySize == -1) {
+            throw new IllegalStateException("Expected max body size");
+        }
+        if (maxSize == -1) {
+            throw new IllegalStateException("Expected max size");
+        }
+        if (maxBodySize > maxSize) {
+            throw new IllegalStateException("maxBodySize (" + maxBodySize + ") must not exceed maxSize (" + maxSize + ")");
+        }
+    }
+
     protected BooleanSupplier logEnabledToBooleanSupplier() {
         int levelInt = level.toInt();
         switch (levelInt) {

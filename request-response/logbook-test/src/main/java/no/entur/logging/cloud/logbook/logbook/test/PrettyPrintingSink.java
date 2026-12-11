@@ -39,6 +39,9 @@ public class PrettyPrintingSink extends AbstractLogLevelSink {
         }
 
         public PrettyPrintingSink build() {
+            if (maxBodySize != -1 && maxSize != -1) {
+                validateSizeLimits();
+            }
             if (logger == null) {
                 throw new IllegalStateException("Expected logger");
             }
