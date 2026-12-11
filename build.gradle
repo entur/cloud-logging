@@ -40,7 +40,7 @@ ext {
     logbackLogstashSyntaxHighlightingDecoratorsVersion = '2.0.3'
     commonsIoVersion = '2.22.0'
 
-    grpcVersion = '1.85.1'
+    grpcVersion = '1.86.0'
     grpcCommonsVersion = '2.82.0'
     grpcProtobufVersion = '4.36.2'
 
