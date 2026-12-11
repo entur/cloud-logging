@@ -16,12 +16,16 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.zalando.logbook.HeaderFilter;
 import org.zalando.logbook.Sink;
 import org.zalando.logbook.autoconfigure.LogbookAutoConfiguration;
 import org.zalando.logbook.autoconfigure.LogbookProperties;
 import org.zalando.logbook.autoconfigure.LogbookProperties.LogbookPredicate;
+import org.zalando.logbook.core.HeaderFilters;
 
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 
 @AutoConfigureBefore(value = {
         LogbookAutoConfiguration.class
@@ -30,6 +34,8 @@ import java.util.List;
 @Configuration
 @EnableConfigurationProperties(value = { FormatProperties.class, LogbookProperties.class})
 public class LogbookLoggingAutoConfiguration extends AbstractLogbookLoggingAutoConfiguration {
+
+    private static final List<String> DEFAULT_OBFUSCATE_HEADERS = List.of("Authorization", "Cookie", "Set-Cookie");
 
     public LogbookLoggingAutoConfiguration(LogbookProperties properties, @Value("${entur.logging.request-response.logbook.default-excludes:true}") boolean defaultExcludes) {
         // this somewhat of a hack for getting default excludes appended to the app configuration
@@ -62,6 +68,20 @@ public class LogbookLoggingAutoConfiguration extends AbstractLogbookLoggingAutoC
         LogbookPredicate predicate = new LogbookPredicate();
         predicate.setPath(path);
         return predicate;
+    }
+
+    // When no headers are configured, Logbook only obfuscates Authorization; obfuscate cookies as well.
+    // Provided as a bean (replacing Logbook's own headerFilter) rather than by appending to the properties,
+    // as Logbook may create its header filter before this configuration is instantiated.
+    @Bean
+    @ConditionalOnMissingBean(HeaderFilter.class)
+    public HeaderFilter headerFilter(LogbookProperties properties) {
+        Set<String> headers = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        headers.addAll(properties.getObfuscate().getHeaders());
+        if(headers.isEmpty()) {
+            headers.addAll(DEFAULT_OBFUSCATE_HEADERS);
+        }
+        return HeaderFilters.replaceHeaders(headers, properties.getObfuscate().getReplacement());
     }
 
     @Bean
