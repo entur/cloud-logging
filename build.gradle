@@ -388,7 +388,7 @@ jreleaser {
         github {
             skipTag = false // Skip creating a new github tag?
             skipRelease = true // Skip creating a new github release?
-            tagName = "v${version}"
+            tagName = "7x-legacy-v${version}"
         }
     }
 }
