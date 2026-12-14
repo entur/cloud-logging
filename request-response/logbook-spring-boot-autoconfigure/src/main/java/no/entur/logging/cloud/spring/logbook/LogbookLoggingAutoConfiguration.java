@@ -35,7 +35,7 @@ import java.util.TreeSet;
 @EnableConfigurationProperties(value = { FormatProperties.class, LogbookProperties.class})
 public class LogbookLoggingAutoConfiguration extends AbstractLogbookLoggingAutoConfiguration {
 
-    private static final List<String> DEFAULT_OBFUSCATE_HEADERS = List.of("Authorization", "Cookie", "Set-Cookie");
+    private static final List<String> DEFAULT_OBFUSCATE_HEADERS = List.of("Authorization", "Cookie", "Set-Cookie", "X-CSRF-Token");
 
     public LogbookLoggingAutoConfiguration(LogbookProperties properties, @Value("${entur.logging.request-response.logbook.default-excludes:true}") boolean defaultExcludes) {
         // this somewhat of a hack for getting default excludes appended to the app configuration
@@ -70,7 +70,7 @@ public class LogbookLoggingAutoConfiguration extends AbstractLogbookLoggingAutoC
         return predicate;
     }
 
-    // When no headers are configured, Logbook only obfuscates Authorization; obfuscate cookies as well.
+    // When no headers are configured, Logbook only obfuscates Authorization; obfuscate cookies and CSRF tokens as well.
     // Provided as a bean (replacing Logbook's own headerFilter) rather than by appending to the properties,
     // as Logbook may create its header filter before this configuration is instantiated.
     @Bean

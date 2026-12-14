@@ -37,6 +37,7 @@ public class ObfuscateHeadersTest {
             assertThat(sink.request.get().getHeaders().getFirst("Authorization")).isNotEqualTo("secret");
             assertThat(sink.request.get().getHeaders().getFirst("Cookie")).isNotEqualTo("secret");
             assertThat(sink.response.get().getHeaders().getFirst("Set-Cookie")).isNotEqualTo("secret");
+            assertThat(sink.request.get().getHeaders().getFirst("x-csrf-token")).isNotEqualTo("secret");
             assertThat(sink.request.get().getHeaders().getFirst("X-Other")).isEqualTo("visible");
         });
     }
@@ -52,6 +53,7 @@ public class ObfuscateHeadersTest {
                     assertThat(sink.request.get().getHeaders().getFirst("Authorization")).isEqualTo("secret");
                     assertThat(sink.request.get().getHeaders().getFirst("Cookie")).isEqualTo("secret");
                     assertThat(sink.response.get().getHeaders().getFirst("Set-Cookie")).isEqualTo("secret");
+                    assertThat(sink.request.get().getHeaders().getFirst("x-csrf-token")).isEqualTo("secret");
                 });
     }
 
@@ -62,6 +64,7 @@ public class ObfuscateHeadersTest {
                 .withHeaders(org.zalando.logbook.HttpHeaders.empty()
                         .update("Authorization", "secret")
                         .update("Cookie", "secret")
+                        .update("x-csrf-token", "secret")
                         .update("X-Other", "visible"));
         HttpResponse response = MockHttpResponse.create()
                 .withOrigin(Origin.LOCAL)
