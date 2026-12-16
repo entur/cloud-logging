@@ -43,7 +43,7 @@ public class PrometheusExemplarsWithAgentTest extends AbstractPrometheusExemplar
     public void replacesSpringBootsSpanContextForTheNoopTracer() {
         assertThat(context.getBean(Tracer.class)).isSameInstanceAs(Tracer.NOOP);
         assertThat(context.getBeanNamesForType(SpanContext.class)).hasLength(1);
-        assertThat(context.getBean(SpanContext.class)).isInstanceOf(FirstAvailableSpanContext.class);
+        assertThat(context.getBean(SpanContext.class)).isInstanceOf(OpenTelemetryAgentSpanContext.class);
     }
 
     @Test
@@ -65,14 +65,46 @@ public class PrometheusExemplarsWithAgentTest extends AbstractPrometheusExemplar
 
     @Test
     public void agentOnlyWithoutMicrometerTracing() {
-        new ApplicationContextRunner()
+        enabledRunner()
                 .withClassLoader(new FilteredClassLoader("io.micrometer.tracing"))
-                .withConfiguration(AutoConfigurations.of(GcpPrometheusExemplarsAutoConfiguration.class))
-                .withPropertyValues(GcpPrometheusExemplarsAutoConfiguration.ENABLED_PROPERTY + "=true")
+                .run(ctx -> assertThat(ctx.getBean(SpanContext.class)).isInstanceOf(OpenTelemetryAgentSpanContext.class));
+    }
+
+    @Test
+    public void applicationSpanContextWins() {
+        SpanContext own = new FixedSpanContext();
+        enabledRunner()
+                .withBean(SpanContext.class, () -> own)
                 .run(ctx -> {
-                    FirstAvailableSpanContext spanContext = ctx.getBean(FirstAvailableSpanContext.class);
-                    assertThat(spanContext.getDelegates()).hasSize(1);
-                    assertThat(spanContext.getDelegates().get(0)).isInstanceOf(OpenTelemetryAgentSpanContext.class);
+                    assertThat(ctx.getBeanNamesForType(SpanContext.class)).hasLength(1);
+                    assertThat(ctx.getBean(SpanContext.class)).isSameInstanceAs(own);
                 });
+    }
+
+    private static ApplicationContextRunner enabledRunner() {
+        return new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(GcpPrometheusExemplarsAutoConfiguration.class))
+                .withPropertyValues(GcpPrometheusExemplarsAutoConfiguration.ENABLED_PROPERTY + "=true");
+    }
+
+    private static class FixedSpanContext implements SpanContext {
+        @Override
+        public String getCurrentTraceId() {
+            return "4bf92f3577b34da6a3ce929d0e0e4736";
+        }
+
+        @Override
+        public String getCurrentSpanId() {
+            return "00f067aa0ba902b7";
+        }
+
+        @Override
+        public boolean isCurrentSpanSampled() {
+            return true;
+        }
+
+        @Override
+        public void markCurrentSpanAsExemplar() {
+        }
     }
 }

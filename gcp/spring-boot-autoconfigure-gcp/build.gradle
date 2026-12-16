@@ -2,8 +2,6 @@
 configurations {
     // The OpenTelemetry Java agent, attached to the otelAgentTest task (not a dependency of the library)
     otelAgent { transitive = false }
-    // Micrometer Tracing with the Brave bridge, added to the micrometerTracingTest task only
-    micrometerTracingBrave
 }
 
 dependencies {
@@ -28,18 +26,13 @@ dependencies {
     testImplementation("io.micrometer:micrometer-registry-prometheus")
     // Spring Boot's tracing auto-configuration without a bridge, so the Tracer is Tracer.NOOP
     testImplementation("org.springframework.boot:spring-boot-micrometer-tracing")
-    testImplementation("io.micrometer:micrometer-tracing-test")
-
-    micrometerTracingBrave(platform("org.springframework.boot:spring-boot-dependencies:${springBootVersion}"))
-    micrometerTracingBrave("org.springframework.boot:spring-boot-micrometer-tracing-brave")
-    micrometerTracingBrave("io.micrometer:micrometer-tracing-bridge-brave")
 
     otelAgent("io.opentelemetry.javaagent:opentelemetry-javaagent:${otelJavaagentVersion}")
 }
 
 tasks.named('test', Test) {
     useJUnitPlatform {
-        excludeTags 'otel-agent', 'micrometer-tracing-brave'
+        excludeTags 'otel-agent'
     }
 }
 
@@ -62,18 +55,6 @@ def otelAgentTest = tasks.register('otelAgentTest', Test) {
     shouldRunAfter tasks.named('test')
 }
 
-// Tests that need a Micrometer Tracing bridge (Brave), without the OpenTelemetry Java agent.
-def micrometerTracingTest = tasks.register('micrometerTracingTest', Test) {
-    description = 'Runs the tests tagged micrometer-tracing-brave with Micrometer Tracing and the Brave bridge.'
-    group = 'verification'
-    testClassesDirs = sourceSets.test.output.classesDirs
-    classpath = sourceSets.test.runtimeClasspath + configurations.micrometerTracingBrave
-    useJUnitPlatform {
-        includeTags 'micrometer-tracing-brave'
-    }
-    shouldRunAfter tasks.named('test')
-}
-
 tasks.named('check') {
-    dependsOn otelAgentTest, micrometerTracingTest
+    dependsOn otelAgentTest
 }
