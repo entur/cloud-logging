@@ -45,7 +45,7 @@ ext {
     grpcProtobufVersion = '4.36.2'
 
     jsonAssertVersion = '0.8.0'
-    otelJavaagentVersion = '2.34.0' // test only: gcp/spring-boot-autoconfigure-gcp otelAgentTest
+    otelJavaagentVersion = '2.34.0' // OTel Java agent attached in otelAgentTest (gcp/spring-boot-autoconfigure-gcp); not a library dependency
 }
 
 // Split projects into buildable: examples and libraries. 
