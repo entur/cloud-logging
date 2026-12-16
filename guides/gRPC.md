@@ -337,6 +337,25 @@ Some included features can be removed by excluding the corresponding artifacts:
 ## Recommended additions
 Add `Prometheus` via [io.micrometer:micrometer-registry-prometheus](https://mvnrepository.com/artifact/io.micrometer/micrometer-registry-prometheus).
 
+### Optional: Trace IDs on Prometheus metrics (exemplars)
+With the OpenTelemetry Java agent and `micrometer-registry-prometheus`, the trace and span ID of sampled requests can be added to the metrics as [OpenMetrics exemplars](https://prometheus.io/docs/specs/om/open_metrics_spec/#exemplars). In Grafana, each exemplar is a dot on a latency panel that links to its trace in Cloud Trace.
+
+Enable it with
+
+```
+entur.logging.prometheus.exemplars.enabled=true
+```
+
+How it works:
+
+ * Spring Boot only gives the Prometheus registry a span context when Micrometer Tracing provides a `Tracer`, which applications traced by the agent don't have. This library then registers a `SpanContext` that reads the current span from the agent.
+ * Only sampled spans become exemplars, and only the OpenMetrics format shows them (Prometheus asks for it first). Requests the agent doesn't trace, such as `/actuator/**` with `otel-noise-filter`, get none.
+ * No histogram buckets are needed: timers such as `http.server.requests` get an exemplar on their `_count` line. Show them on an average-latency panel (`rate(..._sum) / rate(..._count)`) with Exemplars turned on. If you enable `management.metrics.distribution.percentiles-histogram`, the buckets get exemplars too.
+ * Counters touched during a request (for example `logback_events_total`) also get exemplars.
+ * Nothing happens without the agent, without `micrometer-registry-prometheus`, or when the application already has a `SpanContext` bean (its own, or Spring Boot's from Micrometer Tracing).
+
+Prometheus only keeps exemplars when it runs with `--enable-feature=exemplar-storage`; otherwise it ignores them.
+
 ## Troubleshooting
 
 ### request-response logging not working
