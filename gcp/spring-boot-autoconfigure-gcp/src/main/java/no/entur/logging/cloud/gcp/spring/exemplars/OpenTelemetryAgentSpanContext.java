@@ -43,9 +43,14 @@ public final class OpenTelemetryAgentSpanContext implements SpanContext {
     private static OpenTelemetryAgentSpanContext create() {
         try {
             OpenTelemetryAgentSpanContext context = new OpenTelemetryAgentSpanContext(OpenTelemetryAgentSpanContext.class.getClassLoader());
-            // Fail here, not on the first metric, if the agent's API is not what we expect
-            context.getCurrentTraceId();
-            context.isCurrentSpanSampled();
+            // Fail here, not on the first metric, if the agent's API is not what we expect. The casts use
+            // the same MethodHandle return-type adaptation as the runtime methods below.
+            Object span = context.currentSpan.invoke();
+            Object spanContext = context.getSpanContext.invoke(span);
+            boolean valid = (boolean) context.isValid.invoke(spanContext);
+            String traceId = (String) context.getTraceId.invoke(spanContext);
+            String spanId = (String) context.getSpanId.invoke(spanContext);
+            boolean sampled = (boolean) context.isSampled.invoke(spanContext);
             return context;
         } catch (Throwable e) {
             // No agent attached, or an incompatible agent
