@@ -70,17 +70,16 @@ public class LogbookLoggingAutoConfiguration extends AbstractLogbookLoggingAutoC
         return predicate;
     }
 
-    // When no headers are configured, Logbook only obfuscates Authorization; obfuscate cookies and CSRF tokens as well.
+    // Logbook only obfuscates Authorization by default, and configured headers replace that default.
+    // Always obfuscate the default headers (cookies and CSRF tokens included), and append any configured headers.
     // Provided as a bean (replacing Logbook's own headerFilter) rather than by appending to the properties,
     // as Logbook may create its header filter before this configuration is instantiated.
     @Bean
     @ConditionalOnMissingBean(HeaderFilter.class)
     public HeaderFilter headerFilter(LogbookProperties properties) {
         Set<String> headers = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        headers.addAll(DEFAULT_OBFUSCATE_HEADERS);
         headers.addAll(properties.getObfuscate().getHeaders());
-        if(headers.isEmpty()) {
-            headers.addAll(DEFAULT_OBFUSCATE_HEADERS);
-        }
         return HeaderFilters.replaceHeaders(headers, properties.getObfuscate().getReplacement());
     }
 

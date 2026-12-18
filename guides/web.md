@@ -163,7 +163,16 @@ logbook:
 
 The older `logbook.exclude` list (a list of paths) still works, but is deprecated by Logbook. It applies to both incoming and outgoing requests.
 
-The HTTP headers `Authorization`, `Cookie`, `Set-Cookie` and `X-CSRF-Token` are obfuscated by default. If you configure `logbook.obfuscate.headers`, your list replaces these defaults, so include them yourself.
+The HTTP headers `Authorization`, `Cookie`, `Set-Cookie` and `X-CSRF-Token` are always obfuscated. Headers listed in `logbook.obfuscate.headers` are obfuscated in addition to these:
+
+```yml
+logbook:
+  obfuscate:
+    headers:
+      - X-Api-Key
+```
+
+To change the default headers, provide your own `org.zalando.logbook.HeaderFilter` bean.
 
 See [Logbook](https://github.com/zalando/logbook) for additional configuration options.
 
