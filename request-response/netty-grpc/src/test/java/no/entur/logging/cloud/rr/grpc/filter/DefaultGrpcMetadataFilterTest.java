@@ -10,7 +10,7 @@ public class DefaultGrpcMetadataFilterTest {
 
     @Test
     public void masksCredentialHeaders() {
-        for (String key : new String[] {"authorization", "cookie", "set-cookie"}) {
+        for (String key : new String[] {"authorization", "cookie", "set-cookie", "x-csrf-token"}) {
             assertThat(filter.filterMetadataKey(key, "secret")).isEqualTo(FilterUtils.toSHA("secret"));
         }
     }
