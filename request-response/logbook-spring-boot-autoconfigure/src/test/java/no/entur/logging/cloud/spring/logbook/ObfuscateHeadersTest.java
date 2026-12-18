@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.zalando.logbook.Correlation;
+import org.zalando.logbook.HeaderFilter;
 import org.zalando.logbook.HttpRequest;
 import org.zalando.logbook.HttpResponse;
 import org.zalando.logbook.Logbook;
@@ -37,21 +38,37 @@ public class ObfuscateHeadersTest {
             assertThat(sink.request.get().getHeaders().getFirst("Authorization")).isNotEqualTo("secret");
             assertThat(sink.request.get().getHeaders().getFirst("Cookie")).isNotEqualTo("secret");
             assertThat(sink.response.get().getHeaders().getFirst("Set-Cookie")).isNotEqualTo("secret");
+            assertThat(sink.request.get().getHeaders().getFirst("x-csrf-token")).isNotEqualTo("secret");
             assertThat(sink.request.get().getHeaders().getFirst("X-Other")).isEqualTo("visible");
         });
     }
 
     @Test
-    public void configuredHeadersReplaceDefaults() {
+    public void configuredHeadersAreAppendedToDefaults() {
         contextRunner
                 .withPropertyValues("logbook.obfuscate.headers[0]=X-Other")
                 .run(context -> {
                     process(context.getBean(Logbook.class));
 
                     assertThat(sink.request.get().getHeaders().getFirst("X-Other")).isNotEqualTo("visible");
+                    assertThat(sink.request.get().getHeaders().getFirst("Authorization")).isNotEqualTo("secret");
+                    assertThat(sink.request.get().getHeaders().getFirst("Cookie")).isNotEqualTo("secret");
+                    assertThat(sink.response.get().getHeaders().getFirst("Set-Cookie")).isNotEqualTo("secret");
+                    assertThat(sink.request.get().getHeaders().getFirst("x-csrf-token")).isNotEqualTo("secret");
+                });
+    }
+
+    @Test
+    public void customHeaderFilterReplacesDefaults() {
+        contextRunner
+                .withBean(HeaderFilter.class, HeaderFilter::none)
+                .run(context -> {
+                    process(context.getBean(Logbook.class));
+
                     assertThat(sink.request.get().getHeaders().getFirst("Authorization")).isEqualTo("secret");
                     assertThat(sink.request.get().getHeaders().getFirst("Cookie")).isEqualTo("secret");
                     assertThat(sink.response.get().getHeaders().getFirst("Set-Cookie")).isEqualTo("secret");
+                    assertThat(sink.request.get().getHeaders().getFirst("x-csrf-token")).isEqualTo("secret");
                 });
     }
 
@@ -62,6 +79,7 @@ public class ObfuscateHeadersTest {
                 .withHeaders(org.zalando.logbook.HttpHeaders.empty()
                         .update("Authorization", "secret")
                         .update("Cookie", "secret")
+                        .update("x-csrf-token", "secret")
                         .update("X-Other", "visible"));
         HttpResponse response = MockHttpResponse.create()
                 .withOrigin(Origin.LOCAL)

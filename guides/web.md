@@ -163,7 +163,16 @@ logbook:
 
 The older `logbook.exclude` list (a list of paths) still works, but is deprecated by Logbook. It applies to both incoming and outgoing requests.
 
-The HTTP headers `Authorization`, `Cookie` and `Set-Cookie` are obfuscated by default. If you configure `logbook.obfuscate.headers`, your list replaces these defaults, so include them yourself.
+The HTTP headers `Authorization`, `Cookie`, `Set-Cookie` and `X-CSRF-Token` are always obfuscated. Headers listed in `logbook.obfuscate.headers` are obfuscated in addition to these:
+
+```yml
+logbook:
+  obfuscate:
+    headers:
+      - X-Api-Key
+```
+
+To change the default headers, provide your own `org.zalando.logbook.HeaderFilter` bean.
 
 See [Logbook](https://github.com/zalando/logbook) for additional configuration options.
 
@@ -434,6 +443,27 @@ entur.logging.style=humanReadablePlain|humanReadableJson|machineReadableJson
 
 ### Recommended additions
 Add `Prometheus` via [io.micrometer:micrometer-registry-prometheus](https://mvnrepository.com/artifact/io.micrometer/micrometer-registry-prometheus).
+
+### Optional: Trace IDs on Prometheus metrics (exemplars)
+With `micrometer-registry-prometheus` and a tracer, the trace and span ID of sampled requests can be added to the metrics as [OpenMetrics exemplars](https://prometheus.io/docs/specs/om/open_metrics_spec/#exemplars). In Grafana, each exemplar is a dot on a latency panel that links to its trace.
+
+This is for applications traced by the OpenTelemetry Java agent. No extra dependency is needed: this library reads the current span from the agent when it's attached, and doesn't depend on OpenTelemetry. Applications using Micrometer Tracing with a bridge (such as `micrometer-tracing-bridge-otel`) already get exemplars from Spring Boot.
+
+Enable it with
+
+```
+entur.logging.prometheus.exemplars.enabled=true
+```
+
+How it works:
+
+ * This library registers a `SpanContext` that reads the current span from the agent. It replaces Spring Boot's own, which only reads Micrometer Tracing and so gives no exemplars with the agent (for example when `micrometer-tracing` is on the classpath without a bridge).
+ * Only sampled spans become exemplars, and only the OpenMetrics format shows them (Prometheus asks for it first). Requests that aren't traced, such as `/actuator/**` with `otel-noise-filter`, get none.
+ * No histogram buckets are needed: timers such as `http.server.requests` get an exemplar on their `_count` line. Show them on an average-latency panel (`rate(..._sum) / rate(..._count)`) with Exemplars turned on. If you enable `management.metrics.distribution.percentiles-histogram`, the buckets get exemplars too.
+ * Counters touched during a request (for example `logback_events_total`) also get exemplars.
+ * Nothing happens without `micrometer-registry-prometheus`, without the agent, or when the application has its own `SpanContext` bean.
+
+Prometheus only keeps exemplars when it runs with `--enable-feature=exemplar-storage`; otherwise it ignores them.
 
 ## Troubleshooting
 

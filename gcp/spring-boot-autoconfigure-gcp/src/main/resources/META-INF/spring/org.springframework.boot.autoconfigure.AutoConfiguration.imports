@@ -1,2 +1,3 @@
 no.entur.logging.cloud.gcp.spring.GcpLoggingAutoConfiguration
 no.entur.logging.cloud.gcp.spring.GcpMicrometerTraceAutoConfiguration
+no.entur.logging.cloud.gcp.spring.GcpPrometheusExemplarsAutoConfiguration
