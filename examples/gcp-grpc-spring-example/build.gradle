@@ -29,6 +29,8 @@ dependencies {
 
     testImplementation project(":gcp:spring-boot-starter-gcp-grpc-spring-test")
     testImplementation project(':gcp:request-response-spring-boot-starter-gcp-grpc-spring-test')
+    // optional AI mode: -Dentur.logging.ai.enabled=true writes compact log files instead of console output
+    testImplementation project(":gcp:spring-boot-starter-gcp-ai-test")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
 
     // added due to grpc plugin dependency resolution problem

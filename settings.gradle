@@ -8,7 +8,7 @@ pluginManagement {
 
 
 include 'api', 'appender'
-include 'test:test-logback', 'test:test-logback-junit'
+include 'test:test-logback', 'test:test-logback-junit', 'test:test-logback-ai'
 
 include 'micrometer'
 
@@ -20,6 +20,7 @@ include 'gcp:request-response-spring-boot-starter-gcp-grpc-spring', 'gcp:request
 include 'gcp:correlation-id-trace-spring-boot-gcp-grpc'
 
 include 'gcp:micrometer-gcp'
+include 'gcp:spring-boot-starter-gcp-ai-test'
 include 'gcp:logbook-spring-boot-autoconfigure-gcp'
 
 
