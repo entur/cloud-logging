@@ -1,4 +1,4 @@
-package no.entur.logging.cloud.spring.logbook.test;
+package no.entur.logging.cloud.spring.logbook.web.test;
 
 import static com.google.common.truth.Truth.assertThat;
 
