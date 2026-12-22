@@ -1,5 +1,14 @@
 [![Maven Central](https://img.shields.io/maven-central/v/no.entur.logging.cloud/api.svg)](https://mvnrepository.com/artifact/no.entur.logging.cloud)
 
+This is the 8.x legacy branch
+
+For the latest version, see the main branch.
+
+This branch vs later versions:
+
+ * Headers configured in `logbook.obfuscate.headers` replace the default obfuscated headers, rather than being added to them
+ * Includes its own copies of the Logback `AsyncAppender` and `AsyncAppenderBase` classes
+
 # cloud-logging
 Logging libraries for JVM applications. Goals
 
