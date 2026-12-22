@@ -8,6 +8,8 @@ dependencies {
     api("org.springframework.boot:spring-boot-autoconfigure")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation("org.zalando:logbook-test:${logbookVersion}")
+    testImplementation project(':on-demand:on-demand-spring-boot-starter-web')
 
 }
 
