@@ -29,7 +29,7 @@
 - `on-demand/` – Selective on-demand logging: caches log statements per request and only emits them for failed/slow/flagged requests
 - `trace/` – Correlation-id and MDC tracing for HTTP and gRPC
 - `micrometer/` – Shared log severity metrics (`DevOpsLogbackMetrics`); GCP implementation in `gcp/micrometer-gcp`
-- `test/` – Test utilities: Logback test configuration, JUnit 5 extensions
+- `test/` – Test utilities: Logback test configuration, JUnit 5 extensions; `test/test-logback-ai` is the opt-in AI mode (compact test log files for AI agents), which consumers get through `gcp/spring-boot-starter-gcp-ai-test`. Keep AI-mode classes out of the other test artifacts.
 - `examples/` – Runnable Spring Boot example applications (web and gRPC)
 - `bom/` – Bill of Materials for consumer dependency management
 

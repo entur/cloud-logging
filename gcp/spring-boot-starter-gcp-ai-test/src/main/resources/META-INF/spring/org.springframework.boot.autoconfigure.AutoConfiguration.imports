@@ -1,0 +1,2 @@
+no.entur.logging.cloud.gcp.spring.ai.test.AiLogbookTestAutoConfiguration
+no.entur.logging.cloud.gcp.spring.ai.test.AiGrpcTestAutoConfiguration
