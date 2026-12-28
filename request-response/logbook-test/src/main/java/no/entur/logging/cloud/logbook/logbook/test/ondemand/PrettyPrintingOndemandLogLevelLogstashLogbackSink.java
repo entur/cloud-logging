@@ -38,6 +38,9 @@ public class PrettyPrintingOndemandLogLevelLogstashLogbackSink extends AbstractO
             if (maxSize == -1) {
                 throw new IllegalStateException("Expected max size");
             }
+            if (maxBodySize > maxSize) {
+                throw new IllegalStateException("Expected max body size (" + maxBodySize + ") <= max size (" + maxSize + ")");
+            }
             if (logger == null) {
                 throw new IllegalStateException("Expected logger");
             }
@@ -157,7 +160,7 @@ public class PrettyPrintingOndemandLogLevelLogstashLogbackSink extends AbstractO
                         } else {
                             truncated = body.length - maxBodySize;
 
-                            writer = new PrettyPrintingRemoteMaxSizeHttpMessageBodyWriter(jsonMapper, body, maxSize,
+                            writer = new PrettyPrintingRemoteMaxSizeHttpMessageBodyWriter(jsonMapper, body, maxBodySize,
                                     httpMessageStateSupplier);
                         }
                     }
