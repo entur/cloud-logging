@@ -88,7 +88,7 @@ public class GrpcLogFilter {
                 requestMetadataFilter = DefaultGrpcMetadataFilter.getInstance();
             }
             if(responseMetadataFilter == null) {
-                responseMetadataFilter = NoneGrpcMetadataFilter.getInstance();
+                responseMetadataFilter = DefaultGrpcMetadataFilter.getInstance();
             }
             if(requestBodyFilter == null) {
                 requestBodyFilter = NoneGrpcBodyFilter.getInstance();
