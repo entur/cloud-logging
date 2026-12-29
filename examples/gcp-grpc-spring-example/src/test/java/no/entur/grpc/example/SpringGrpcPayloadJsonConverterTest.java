@@ -55,10 +55,10 @@ public class SpringGrpcPayloadJsonConverterTest extends SpringAbstractGrpcTest {
 		public GrpcServerLoggingFilters payloadConverterLoggingFilters(GrpcServerLoggingFilters.Builder builder, JsonFormatGrpcPayloadJsonConverter jsonFormat) {
 			return builder
 					.classicDefaultLogging()
-					.payloadConverterFactoryForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), (definition, maxBodySize) -> definition.isNone() ? jsonFormat : new MessageFieldConverter("*"))
+					.payloadConverterFactoryForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), definition -> definition.isNone() ? jsonFormat : new MessageFieldConverter("*"))
 					.requestPayloadFilterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), filter -> filter.withAnonymizeKeys("message"))
-					.payloadConverterFactoryForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getSummaryLoggingMethod(), (definition, maxBodySize) -> jsonFormat)
-					.payloadConverterFactoryForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting5Method(), (definition, maxBodySize) -> message -> "{\"message\":\"" + "custom".repeat(isLarge(message) ? 1_000 : 1) + "\"}")
+					.payloadConverterFactoryForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getSummaryLoggingMethod(), definition -> jsonFormat)
+					.payloadConverterFactoryForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting5Method(), definition -> message -> "{\"message\":\"" + "custom".repeat(isLarge(message) ? 1_000 : 1) + "\"}")
 					.build();
 		}
 	}

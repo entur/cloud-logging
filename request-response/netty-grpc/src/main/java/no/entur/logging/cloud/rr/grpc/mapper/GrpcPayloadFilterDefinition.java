@@ -15,6 +15,7 @@ import java.util.Objects;
  *     <li>anonymize: keep the structure, but replace every scalar value with {@code "*"}</li>
  *     <li>prune: replace the whole value with {@code "[removed]"}</li>
  *     <li>max string length: truncate long string values</li>
+ *     <li>max body size: omit the whole body if the (filtered) JSON is too large</li>
  * </ul>
  * Paths refer to the JSON field names of the message, i.e. {@code $.customer.email}, {@code $.*.email} or
  * {@code $..email} (any depth). Keys are field names matched at any depth.
@@ -35,6 +36,7 @@ public final class GrpcPayloadFilterDefinition {
         private final List<String> anonymizePaths = new ArrayList<>();
         private final List<String> prunePaths = new ArrayList<>();
         private int maxStringLength = -1;
+        private int maxBodySize = -1;
 
         public Builder withAnonymizePaths(String... paths) {
             return withAnonymizePaths(Arrays.asList(paths));
@@ -89,27 +91,44 @@ public final class GrpcPayloadFilterDefinition {
         }
 
         /**
+         * Omit bodies which are larger than this, i.e. replace them with a short description.
+         *
+         * @param maxBodySize max length of the (filtered) JSON, or -1 for the max body size of the logging filters, which is also the upper bound
+         * @return this builder
+         */
+
+        public Builder withMaxBodySize(int maxBodySize) {
+            this.maxBodySize = maxBodySize;
+            return this;
+        }
+
+        /**
          * @return the filter
-         * @throws IllegalArgumentException if the max string length is out of range
+         * @throws IllegalArgumentException if the max string length or max body size is out of range
          */
 
         public GrpcPayloadFilterDefinition build() {
             if (maxStringLength < -1) {
                 throw new IllegalArgumentException("Expected -1 or a non-negative max string length, got " + maxStringLength);
             }
+            if (maxBodySize < -1) {
+                throw new IllegalArgumentException("Expected -1 or a non-negative max body size, got " + maxBodySize);
+            }
 
-            return new GrpcPayloadFilterDefinition(new ArrayList<>(anonymizePaths), new ArrayList<>(prunePaths), maxStringLength);
+            return new GrpcPayloadFilterDefinition(new ArrayList<>(anonymizePaths), new ArrayList<>(prunePaths), maxStringLength, maxBodySize);
         }
     }
 
     private final List<String> anonymizePaths;
     private final List<String> prunePaths;
     private final int maxStringLength;
+    private final int maxBodySize;
 
-    private GrpcPayloadFilterDefinition(List<String> anonymizePaths, List<String> prunePaths, int maxStringLength) {
+    private GrpcPayloadFilterDefinition(List<String> anonymizePaths, List<String> prunePaths, int maxStringLength, int maxBodySize) {
         this.anonymizePaths = Collections.unmodifiableList(anonymizePaths);
         this.prunePaths = Collections.unmodifiableList(prunePaths);
         this.maxStringLength = maxStringLength;
+        this.maxBodySize = maxBodySize;
     }
 
     public List<String> getAnonymizePaths() {
@@ -124,6 +143,33 @@ public final class GrpcPayloadFilterDefinition {
         return maxStringLength;
     }
 
+    /**
+     * Get the max body size. Always set in definitions passed to a {@linkplain GrpcPayloadJsonConverterFactory}. Larger bodies are omitted
+     * regardless of the converter, so there this is for avoiding unnecessary work, i.e. by not converting too large messages, or by
+     * stopping when the size is exceeded.
+     *
+     * @return max length of the (filtered) JSON, or -1 if not set
+     */
+
+    public int getMaxBodySize() {
+        return maxBodySize;
+    }
+
+    /**
+     * Copy this definition with another max body size.
+     *
+     * @param maxBodySize max length of the (filtered) JSON, or -1 for not set
+     * @return definition
+     */
+
+    public GrpcPayloadFilterDefinition withMaxBodySize(int maxBodySize) {
+        return new GrpcPayloadFilterDefinition(anonymizePaths, prunePaths, maxStringLength, maxBodySize);
+    }
+
+    /**
+     * @return true if no values are filtered, i.e. there is nothing to anonymize, prune or truncate. Does not consider the max body size.
+     */
+
     public boolean isNone() {
         return anonymizePaths.isEmpty() && prunePaths.isEmpty() && maxStringLength == -1;
     }
@@ -137,16 +183,16 @@ public final class GrpcPayloadFilterDefinition {
             return false;
         }
         GrpcPayloadFilterDefinition that = (GrpcPayloadFilterDefinition) o;
-        return maxStringLength == that.maxStringLength && anonymizePaths.equals(that.anonymizePaths) && prunePaths.equals(that.prunePaths);
+        return maxStringLength == that.maxStringLength && maxBodySize == that.maxBodySize && anonymizePaths.equals(that.anonymizePaths) && prunePaths.equals(that.prunePaths);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(anonymizePaths, prunePaths, maxStringLength);
+        return Objects.hash(anonymizePaths, prunePaths, maxStringLength, maxBodySize);
     }
 
     @Override
     public String toString() {
-        return "GrpcPayloadFilterDefinition{anonymizePaths=" + anonymizePaths + ", prunePaths=" + prunePaths + ", maxStringLength=" + maxStringLength + "}";
+        return "GrpcPayloadFilterDefinition{anonymizePaths=" + anonymizePaths + ", prunePaths=" + prunePaths + ", maxStringLength=" + maxStringLength + ", maxBodySize=" + maxBodySize + "}";
     }
 }

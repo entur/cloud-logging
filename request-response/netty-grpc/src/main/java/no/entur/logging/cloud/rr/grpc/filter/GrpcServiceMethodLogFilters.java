@@ -72,7 +72,7 @@ class GrpcServiceMethodLogFilters {
     private record ConverterKey(GrpcPayloadJsonConverterFactory factory, GrpcPayloadFilterDefinition definition) {
     }
 
-    // max length of converted bodies. The default leaves room for headers, MDC etc. within the GCP log entry limit (256 KiB)
+    // max length of converted bodies, filters can only decrease it. The default leaves room for headers, MDC etc. within the GCP log entry limit (256 KiB)
     private int maxBodySize = 200 * 1024;
 
     // share converters between services and methods
@@ -83,8 +83,6 @@ class GrpcServiceMethodLogFilters {
             throw new IllegalArgumentException("Expected non-negative max body size, got " + maxBodySize);
         }
         this.maxBodySize = maxBodySize;
-        // created for another size
-        converters.clear();
     }
 
     void setDefaultLogFilter(GrpcLogFilter filter) {
@@ -157,14 +155,15 @@ class GrpcServiceMethodLogFilters {
      */
 
     private GrpcPayloadJsonConverter createConverter(GrpcPayloadJsonConverterFactory factory, GrpcPayloadFilterDefinition filter) {
-        GrpcPayloadFilterDefinition definition = filter != null ? filter : GrpcPayloadFilterDefinition.NONE;
-        if (factory == null && definition.isNone()) {
+        GrpcPayloadFilterDefinition configured = filter != null ? filter : GrpcPayloadFilterDefinition.NONE;
+        if (factory == null && configured.equals(GrpcPayloadFilterDefinition.NONE)) {
             return null;
         }
-        return converters.computeIfAbsent(new ConverterKey(factory, definition), key -> {
-            GrpcPayloadJsonConverterFactory creator = factory != null ? factory : GrpcPayloadJsonConverterProviders.find(definition);
-            GrpcPayloadJsonConverter converter = Objects.requireNonNull(creator.create(definition, maxBodySize), () -> creator.getClass().getName() + " returned null");
-            return new MaxBodySizeGrpcPayloadJsonConverter(converter, maxBodySize);
+        int size = configured.getMaxBodySize() != -1 ? Math.min(configured.getMaxBodySize(), maxBodySize) : maxBodySize;
+        return converters.computeIfAbsent(new ConverterKey(factory, configured.withMaxBodySize(size)), key -> {
+            GrpcPayloadJsonConverterFactory creator = factory != null ? factory : GrpcPayloadJsonConverterProviders.find(key.definition());
+            GrpcPayloadJsonConverter converter = Objects.requireNonNull(creator.create(key.definition()), () -> creator.getClass().getName() + " returned null");
+            return new MaxBodySizeGrpcPayloadJsonConverter(converter, size);
         });
     }
 

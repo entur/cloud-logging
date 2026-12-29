@@ -27,7 +27,7 @@ public class GrpcPayloadJsonConverterProvidersTest {
         }
 
         @Override
-        public GrpcPayloadJsonConverter create(GrpcPayloadFilterDefinition definition, int maxBodySize) {
+        public GrpcPayloadJsonConverter create(GrpcPayloadFilterDefinition definition) {
             return message -> "service loader" + definition.getAnonymizePaths();
         }
     }

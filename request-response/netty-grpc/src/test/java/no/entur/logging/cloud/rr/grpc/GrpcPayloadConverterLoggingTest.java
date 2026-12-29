@@ -102,7 +102,7 @@ public class GrpcPayloadConverterLoggingTest {
     public void testRequestAndResponsePayloadConverterPerMethod(boolean deferredBodyMapping) throws Exception {
         // greeting1 uses its own converters, and the other methods the converter of the interceptors
         GrpcPayloadJsonConverter defaultConverter = message -> "\"standard\"";
-        GrpcPayloadJsonConverterFactory factory = (definition, maxBodySize) -> new MessageFieldConverter(definition.getPrunePaths().isEmpty() ? "*" : "[removed]");
+        GrpcPayloadJsonConverterFactory factory = definition -> new MessageFieldConverter(definition.getPrunePaths().isEmpty() ? "*" : "[removed]");
         GrpcMetadataJsonMapper metadataJsonMapper = new DefaultMetadataJsonMapper(new JsonPrinterStatusMapper(JsonPrinterFactory.createPrinter(false, TypeRegistryFactory.createDefaultTypeRegistry())), new HashMap<>());
 
 

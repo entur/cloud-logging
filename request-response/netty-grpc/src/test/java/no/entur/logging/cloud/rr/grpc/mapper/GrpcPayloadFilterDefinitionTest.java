@@ -40,5 +40,17 @@ public class GrpcPayloadFilterDefinitionTest {
     @Test
     public void testInvalidConfigurationFailsOnBuild() {
         assertThrows(IllegalArgumentException.class, () -> GrpcPayloadFilterDefinition.newBuilder().withMaxStringLength(-2).build());
+        assertThrows(IllegalArgumentException.class, () -> GrpcPayloadFilterDefinition.newBuilder().withMaxBodySize(-2).build());
+    }
+
+    @Test
+    public void testMaxBodySize() {
+        GrpcPayloadFilterDefinition definition = GrpcPayloadFilterDefinition.newBuilder().withMaxBodySize(1000).build();
+
+        assertThat(definition.getMaxBodySize()).isEqualTo(1000);
+        assertThat(definition).isNotEqualTo(GrpcPayloadFilterDefinition.NONE);
+        assertThat(definition.withMaxBodySize(-1)).isEqualTo(GrpcPayloadFilterDefinition.NONE);
+        // no values are filtered
+        assertThat(definition.isNone()).isTrue();
     }
 }

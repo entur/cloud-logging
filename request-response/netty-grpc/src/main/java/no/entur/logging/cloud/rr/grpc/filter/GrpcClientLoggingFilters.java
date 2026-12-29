@@ -172,7 +172,8 @@ public class GrpcClientLoggingFilters {
 
 		/**
 		 * Set the max size of bodies converted by a {@linkplain GrpcPayloadJsonConverterFactory} or {@linkplain GrpcPayloadJsonConverterProvider}.
-		 * Larger bodies are omitted, i.e. replaced with a short description. The converter of the logging interceptor has its own limit.
+		 * Larger bodies are omitted, i.e. replaced with a short description. Filters can define a smaller size, see
+		 * {@linkplain GrpcPayloadFilterDefinition.Builder#withMaxBodySize(int)}. The converter of the logging interceptor has its own limit.
 		 *
 		 * @param maxBodySize max length of the (filtered) JSON, 200 KiB by default
 		 * @return this builder

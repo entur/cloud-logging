@@ -96,8 +96,11 @@ public class GrpcServerLoggingFiltersTest {
     public void testMaxBodySize() {
         GrpcServerLoggingFilters.Builder builder = GrpcServerLoggingFilters.newBuilder()
                 .classicDefaultLogging()
-                .defaultPayloadConverterFactory((definition, maxBodySize) -> message -> "\"max " + maxBodySize + "\"")
-                .payloadConverterFactoryForService("a", (definition, maxBodySize) -> message -> "x".repeat(maxBodySize + 1));
+                .defaultPayloadConverterFactory(definition -> message -> "\"max " + definition.getMaxBodySize() + "\"")
+                .payloadConverterFactoryForService("a", definition -> message -> "x".repeat(definition.getMaxBodySize() + 1))
+                .requestPayloadFilterForService("b", filter -> filter.withMaxBodySize(50))
+                .responsePayloadFilterForService("b", filter -> filter.withMaxBodySize(1000))
+                .requestPayloadFilterForService("a", "small", filter -> filter.withMaxBodySize(50));
 
         GrpcLogFilter filter = builder.build().getFilter("other", "method");
         assertPayloads(filter, "\"max 204800\"", "\"max 204800\"");
@@ -106,6 +109,10 @@ public class GrpcServerLoggingFiltersTest {
         assertPayloads(filters.getFilter("other", "method"), "\"max 100\"", "\"max 100\"");
         // regardless of the converter
         assertPayloads(filters.getFilter("a", "method"), "\"Omitted JSON message size 101\"", "\"Omitted JSON message size 101\"");
+
+        assertPayloads(filters.getFilter("a", "small"), "\"Omitted JSON message size 51\"", "\"Omitted JSON message size 101\"");
+        // filters can only decrease the size
+        assertPayloads(filters.getFilter("b", "method"), "\"max 50\"", "\"max 100\"");
 
         assertThrows(IllegalArgumentException.class, () -> builder.maxBodySize(-1));
     }
@@ -132,12 +139,12 @@ public class GrpcServerLoggingFiltersTest {
         assertThrows(NullPointerException.class, () -> builder.defaultPayloadConverterFactory(null));
         assertThrows(NullPointerException.class, () -> builder.payloadConverterFactoryForService("a", "method", null));
 
-        builder.defaultPayloadConverterFactory((definition, maxBodySize) -> null);
+        builder.defaultPayloadConverterFactory(definition -> null);
         assertThrows(NullPointerException.class, builder::build);
     }
 
     private static GrpcPayloadJsonConverterFactory describe(String name) {
-        return (definition, maxBodySize) -> message -> name + definition.getPrunePaths();
+        return definition -> message -> name + definition.getPrunePaths();
     }
 
     @Test

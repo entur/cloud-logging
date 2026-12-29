@@ -14,7 +14,7 @@ public interface GrpcPayloadJsonConverterProvider extends GrpcPayloadJsonConvert
     /**
      * Check whether the converters perform all the filtering in a definition. If not, the next provider is used.
      *
-     * @param definition filtering, never empty
+     * @param definition filtering, always with a max body size
      * @return true if supported
      */
 
