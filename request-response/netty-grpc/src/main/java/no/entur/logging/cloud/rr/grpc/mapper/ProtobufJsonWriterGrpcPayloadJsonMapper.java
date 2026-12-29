@@ -1,5 +1,6 @@
 package no.entur.logging.cloud.rr.grpc.mapper;
 
+import com.google.protobuf.AbstractMessage;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.MessageLite;
 import com.google.protobuf.MessageOrBuilder;
@@ -28,8 +29,20 @@ public class ProtobufJsonWriterGrpcPayloadJsonMapper implements GrpcPayloadJsonM
     // payload filters are configured up front, so this map stays small
     private final Map<GrpcPayloadFilter, ProtobufJsonWriter<MessageOrBuilder, JsonGenerator>> writers = new ConcurrentHashMap<>();
 
-    public ProtobufJsonWriterGrpcPayloadJsonMapper(ProtobufJsonWriterFactory factory) {
+    // max size of binary payload for deferred mapping
+    private final int maxDeferredBinaryMessageLength;
+
+    /**
+     * Constructor
+     *
+     * @param factory writer factory
+     * @param maxDeferredBinaryMessageLength max binary size of messages for which mapping can be deferred. Larger messages
+     *                                       are mapped right away, so that they are not retained.
+     */
+
+    public ProtobufJsonWriterGrpcPayloadJsonMapper(ProtobufJsonWriterFactory factory, int maxDeferredBinaryMessageLength) {
         this.factory = factory;
+        this.maxDeferredBinaryMessageLength = maxDeferredBinaryMessageLength;
         this.defaultWriter = factory.create(GrpcPayloadFilter.NONE);
     }
 
@@ -68,6 +81,13 @@ public class ProtobufJsonWriterGrpcPayloadJsonMapper implements GrpcPayloadJsonM
             return null;
         }
         return filtered.toString();
+    }
+
+    @Override
+    public boolean isDeferrable(MessageOrBuilder m) {
+        // the JSON of large messages is truncated, so map them right away and release them, rather than retaining them.
+        // Messages of unknown size (not AbstractMessage) cannot be bounded, so map those right away too.
+        return m instanceof AbstractMessage am && am.getSerializedSize() <= maxDeferredBinaryMessageLength;
     }
 
     protected ProtobufJsonWriter<MessageOrBuilder, JsonGenerator> getWriter(GrpcPayloadFilter payloadFilter) {

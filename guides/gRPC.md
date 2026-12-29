@@ -246,7 +246,6 @@ With `PROTOBUF_TO_JSON`
 
  * payloads larger than the max body size are truncated (as valid JSON), rather than omitted
  * out of range timestamps and durations are written as objects, rather than failing
- * bodies are always converted right away, i.e. never later as described in the notes on on-demand logging
 
 #### Payload filtering
 The `PROTOBUF_TO_JSON` converter can filter the payloads while writing them:

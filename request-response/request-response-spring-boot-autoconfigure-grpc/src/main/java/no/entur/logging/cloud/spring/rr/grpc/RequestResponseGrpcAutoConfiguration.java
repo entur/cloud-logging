@@ -92,7 +92,7 @@ public class RequestResponseGrpcAutoConfiguration extends AbstractRequestRespons
         int max = getMaxBodySize();
         return new SelectableGrpcPayloadJsonMapper(
                 new DefaultGrpcPayloadJsonMapper(printer, max, max / 2),
-                new ProtobufJsonWriterGrpcPayloadJsonMapper(protobufJsonWriterFactory)
+                new ProtobufJsonWriterGrpcPayloadJsonMapper(protobufJsonWriterFactory, max / 2)
         );
     }
 

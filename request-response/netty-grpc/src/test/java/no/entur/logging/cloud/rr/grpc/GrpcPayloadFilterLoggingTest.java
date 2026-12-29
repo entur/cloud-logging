@@ -24,7 +24,8 @@ import no.entur.logging.cloud.rr.grpc.message.GrpcRequest;
 import no.entur.logging.cloud.rr.grpc.message.GrpcResponse;
 import org.entur.oidc.grpc.test.GreetingRequest;
 import org.entur.oidc.grpc.test.GreetingServiceGrpc;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.HashMap;
 import java.util.List;
@@ -76,13 +77,14 @@ public class GrpcPayloadFilterLoggingTest {
         }
     }
 
-    @Test
-    public void testPayloadConverterAndFilterPerMethod() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void testPayloadConverterAndFilterPerMethod(boolean deferredBodyMapping) throws Exception {
         ProtobufJsonWriterFactory factory = new TranscodingProtobufJsonWriterFactory(TypeRegistryFactory.createDefaultTypeRegistry(), 1024);
         // greeting1 is converted by protobuf-to-json, and the other methods by the standard converter
         GrpcPayloadJsonMapper payloadJsonMapper = new SelectableGrpcPayloadJsonMapper(
                 (m, filter) -> "\"standard\"",
-                new ProtobufJsonWriterGrpcPayloadJsonMapper(factory)
+                new ProtobufJsonWriterGrpcPayloadJsonMapper(factory, 512)
         );
         GrpcMetadataJsonMapper metadataJsonMapper = new DefaultMetadataJsonMapper(new ProtobufJsonWriterStatusMapper(factory.create(GrpcPayloadFilter.NONE)), new HashMap<>());
 
@@ -94,6 +96,7 @@ public class GrpcPayloadFilterLoggingTest {
                 .withPayloadJsonMapper(payloadJsonMapper)
                 .withMetadataJsonMapper(metadataJsonMapper)
                 .withSink(serverSink)
+                .withDeferredBodyMapping(deferredBodyMapping)
                 .withFilters(GrpcServerLoggingFilters.newBuilder()
                         .classicDefaultLogging()
                         .payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GrpcPayloadConverter.PROTOBUF_TO_JSON, GreetingServiceGrpc.getGreeting1Method())
@@ -106,6 +109,7 @@ public class GrpcPayloadFilterLoggingTest {
                 .withPayloadJsonMapper(payloadJsonMapper)
                 .withMetadataJsonMapper(metadataJsonMapper)
                 .withSink(clientSink)
+                .withDeferredBodyMapping(deferredBodyMapping)
                 .withFilters(GrpcClientLoggingFilters.newBuilder()
                         .classicDefaultLogging()
                         .payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GrpcPayloadConverter.PROTOBUF_TO_JSON, GreetingServiceGrpc.getGreeting1Method())
@@ -134,6 +138,12 @@ public class GrpcPayloadFilterLoggingTest {
             channel.shutdownNow();
             server.shutdownNow();
         }
+
+        // greeting1 is deferred until the body is read below, with its payload filter
+        assertThat(serverSink.requests.get(0).getPayload().isMapped()).isEqualTo(!deferredBodyMapping);
+        assertThat(serverSink.responses.get(0).getPayload().isMapped()).isEqualTo(!deferredBodyMapping);
+        assertThat(clientSink.requests.get(0).getPayload().isMapped()).isEqualTo(!deferredBodyMapping);
+        assertThat(clientSink.responses.get(0).getPayload().isMapped()).isEqualTo(!deferredBodyMapping);
 
         assertThat(serverSink.requestBodies()).containsExactly("{\"message\":\"*\"}", "\"standard\"").inOrder();
         assertThat(serverSink.responseBodies().get(0)).contains("\"message\":\"*\"");

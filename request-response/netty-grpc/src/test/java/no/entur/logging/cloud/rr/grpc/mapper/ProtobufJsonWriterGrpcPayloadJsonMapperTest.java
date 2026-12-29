@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class ProtobufJsonWriterGrpcPayloadJsonMapperTest {
 
-    private final ProtobufJsonWriterGrpcPayloadJsonMapper mapper = new ProtobufJsonWriterGrpcPayloadJsonMapper(new TranscodingProtobufJsonWriterFactory(TypeRegistryFactory.createDefaultTypeRegistry(), 1024));
+    private final ProtobufJsonWriterGrpcPayloadJsonMapper mapper = new ProtobufJsonWriterGrpcPayloadJsonMapper(new TranscodingProtobufJsonWriterFactory(TypeRegistryFactory.createDefaultTypeRegistry(), 1024), 512);
 
     private final GreetingRequest request = GreetingRequest.newBuilder().setMessage("secret").setReturnMessageSize(5).build();
 
@@ -69,6 +69,14 @@ public class ProtobufJsonWriterGrpcPayloadJsonMapperTest {
     public void testEmpty() throws Exception {
         assertThat(mapper.map(GreetingRequest.getDefaultInstance(), NoneGrpcBodyFilter.getInstance())).isNull();
         assertThat(mapper.map(null, GrpcPayloadFilter.NONE, NoneGrpcBodyFilter.getInstance())).isNull();
+    }
+
+    @Test
+    public void testIsDeferrable() {
+        assertThat(mapper.isDeferrable(request)).isTrue();
+        assertThat(mapper.isDeferrable(GreetingRequest.newBuilder().setMessage("a".repeat(512)).build())).isFalse();
+        // unknown size
+        assertThat(mapper.isDeferrable(request.toBuilder())).isFalse();
     }
 
     @Test
