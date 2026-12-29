@@ -3,6 +3,7 @@ package no.entur.logging.cloud.rr.grpc.mapper;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.MessageOrBuilder;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilter;
+import no.entur.logging.cloud.rr.grpc.filter.GrpcPayloadConverter;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcPayloadFilter;
 
 /**
@@ -46,6 +47,20 @@ public interface GrpcPayloadJsonMapper {
             throw new IllegalStateException(getClass().getName() + " does not support payload filters");
         }
         return map(m, bodyFilter);
+    }
+
+    /**
+     * Get the mapper for a converter, as configured per service and/or method.
+     * <br><br>
+     * The default implementation returns this mapper, i.e. a custom mapper is used regardless of the configured converter.
+     * A mapper which wraps another mapper should wrap the result of invoking this method on that mapper.
+     *
+     * @param converter converter
+     * @return mapper which uses the converter
+     */
+
+    default GrpcPayloadJsonMapper forConverter(GrpcPayloadConverter converter) {
+        return this;
     }
 
     /**

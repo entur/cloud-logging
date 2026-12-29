@@ -6,6 +6,7 @@ import io.grpc.ServerInterceptors;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcClientLoggingFilters;
+import no.entur.logging.cloud.rr.grpc.filter.GrpcPayloadConverter;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcPayloadFilter;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters;
 import no.entur.logging.cloud.rr.grpc.mapper.DefaultMetadataJsonMapper;
@@ -14,6 +15,7 @@ import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.ProtobufJsonWriterFactory;
 import no.entur.logging.cloud.rr.grpc.mapper.ProtobufJsonWriterGrpcPayloadJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.ProtobufJsonWriterStatusMapper;
+import no.entur.logging.cloud.rr.grpc.mapper.SelectableGrpcPayloadJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.TranscodingProtobufJsonWriterFactory;
 import no.entur.logging.cloud.rr.grpc.mapper.TypeRegistryFactory;
 import no.entur.logging.cloud.rr.grpc.message.GrpcConnect;
@@ -32,7 +34,7 @@ import java.util.stream.Collectors;
 import static com.google.common.truth.Truth.assertThat;
 
 /**
- * Payload filters per method, for both the server and the client interceptor.
+ * Payload converters and filters per method, for both the server and the client interceptor.
  */
 
 public class GrpcPayloadFilterLoggingTest {
@@ -75,9 +77,13 @@ public class GrpcPayloadFilterLoggingTest {
     }
 
     @Test
-    public void testPayloadFilterPerMethod() throws Exception {
+    public void testPayloadConverterAndFilterPerMethod() throws Exception {
         ProtobufJsonWriterFactory factory = new TranscodingProtobufJsonWriterFactory(TypeRegistryFactory.createDefaultTypeRegistry(), 1024);
-        GrpcPayloadJsonMapper payloadJsonMapper = new ProtobufJsonWriterGrpcPayloadJsonMapper(factory);
+        // greeting1 is converted by protobuf-to-json, and the other methods by the standard converter
+        GrpcPayloadJsonMapper payloadJsonMapper = new SelectableGrpcPayloadJsonMapper(
+                (m, filter) -> "\"standard\"",
+                new ProtobufJsonWriterGrpcPayloadJsonMapper(factory)
+        );
         GrpcMetadataJsonMapper metadataJsonMapper = new DefaultMetadataJsonMapper(new ProtobufJsonWriterStatusMapper(factory.create(GrpcPayloadFilter.NONE)), new HashMap<>());
 
         GrpcPayloadFilter anonymize = GrpcPayloadFilter.newBuilder().withAnonymizeKeys("message").build();
@@ -90,6 +96,7 @@ public class GrpcPayloadFilterLoggingTest {
                 .withSink(serverSink)
                 .withFilters(GrpcServerLoggingFilters.newBuilder()
                         .classicDefaultLogging()
+                        .payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GrpcPayloadConverter.PROTOBUF_TO_JSON, GreetingServiceGrpc.getGreeting1Method())
                         .payloadFilterForService(GreetingServiceGrpc.SERVICE_NAME, anonymize, GreetingServiceGrpc.getGreeting1Method())
                         .build())
                 .build();
@@ -101,6 +108,7 @@ public class GrpcPayloadFilterLoggingTest {
                 .withSink(clientSink)
                 .withFilters(GrpcClientLoggingFilters.newBuilder()
                         .classicDefaultLogging()
+                        .payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GrpcPayloadConverter.PROTOBUF_TO_JSON, GreetingServiceGrpc.getGreeting1Method())
                         .payloadFilterForService(GreetingServiceGrpc.SERVICE_NAME, prune, GreetingServiceGrpc.getGreeting1Method())
                         .build())
                 .build();
@@ -127,12 +135,12 @@ public class GrpcPayloadFilterLoggingTest {
             server.shutdownNow();
         }
 
-        assertThat(serverSink.requestBodies()).containsExactly("{\"message\":\"*\"}", "{\"message\":\"secret\"}").inOrder();
+        assertThat(serverSink.requestBodies()).containsExactly("{\"message\":\"*\"}", "\"standard\"").inOrder();
         assertThat(serverSink.responseBodies().get(0)).contains("\"message\":\"*\"");
-        assertThat(serverSink.responseBodies().get(1)).contains("\"message\":\"Hello\"");
+        assertThat(serverSink.responseBodies().get(1)).isEqualTo("\"standard\"");
 
-        assertThat(clientSink.requestBodies()).containsExactly("{\"message\":\"[removed]\"}", "{\"message\":\"secret\"}").inOrder();
+        assertThat(clientSink.requestBodies()).containsExactly("{\"message\":\"[removed]\"}", "\"standard\"").inOrder();
         assertThat(clientSink.responseBodies().get(0)).contains("\"message\":\"[removed]\"");
-        assertThat(clientSink.responseBodies().get(1)).contains("\"message\":\"Hello\"");
+        assertThat(clientSink.responseBodies().get(1)).isEqualTo("\"standard\"");
     }
 }

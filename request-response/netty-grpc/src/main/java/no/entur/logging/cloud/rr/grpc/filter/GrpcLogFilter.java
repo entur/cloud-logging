@@ -117,11 +117,13 @@ public class GrpcLogFilter {
     protected final GrpcPayloadFilter requestPayloadFilter;
     protected final GrpcPayloadFilter responsePayloadFilter;
 
+    protected final GrpcPayloadConverter payloadConverter;
+
     public GrpcLogFilter(boolean connect, boolean disconnect, boolean request, boolean response, GrpcMetadataFilter requestMetadataFilter, GrpcMetadataFilter responseMetadataFilter, GrpcBodyFilter requestBodyFilter, GrpcBodyFilter responseBodyFilter) {
-        this(connect, disconnect, request, response, requestMetadataFilter, responseMetadataFilter, requestBodyFilter, responseBodyFilter, GrpcPayloadFilter.NONE, GrpcPayloadFilter.NONE);
+        this(connect, disconnect, request, response, requestMetadataFilter, responseMetadataFilter, requestBodyFilter, responseBodyFilter, GrpcPayloadFilter.NONE, GrpcPayloadFilter.NONE, GrpcPayloadConverter.JSON_FORMAT);
     }
 
-    public GrpcLogFilter(boolean connect, boolean disconnect, boolean request, boolean response, GrpcMetadataFilter requestMetadataFilter, GrpcMetadataFilter responseMetadataFilter, GrpcBodyFilter requestBodyFilter, GrpcBodyFilter responseBodyFilter, GrpcPayloadFilter requestPayloadFilter, GrpcPayloadFilter responsePayloadFilter) {
+    public GrpcLogFilter(boolean connect, boolean disconnect, boolean request, boolean response, GrpcMetadataFilter requestMetadataFilter, GrpcMetadataFilter responseMetadataFilter, GrpcBodyFilter requestBodyFilter, GrpcBodyFilter responseBodyFilter, GrpcPayloadFilter requestPayloadFilter, GrpcPayloadFilter responsePayloadFilter, GrpcPayloadConverter payloadConverter) {
         this.connect = connect;
         this.disconnect = disconnect;
         this.request = request;
@@ -132,6 +134,7 @@ public class GrpcLogFilter {
         this.responseBodyFilter = responseBodyFilter;
         this.requestPayloadFilter = requestPayloadFilter;
         this.responsePayloadFilter = responsePayloadFilter;
+        this.payloadConverter = payloadConverter;
     }
 
     /**
@@ -146,7 +149,21 @@ public class GrpcLogFilter {
         if (this.requestPayloadFilter.equals(requestPayloadFilter) && this.responsePayloadFilter.equals(responsePayloadFilter)) {
             return this;
         }
-        return new GrpcLogFilter(connect, disconnect, request, response, requestMetadataFilter, responseMetadataFilter, requestBodyFilter, responseBodyFilter, requestPayloadFilter, responsePayloadFilter);
+        return new GrpcLogFilter(connect, disconnect, request, response, requestMetadataFilter, responseMetadataFilter, requestBodyFilter, responseBodyFilter, requestPayloadFilter, responsePayloadFilter, payloadConverter);
+    }
+
+    /**
+     * Copy this filter with another payload converter.
+     *
+     * @param payloadConverter protobuf to JSON converter
+     * @return new filter, or this if the payload converter is the same
+     */
+
+    public GrpcLogFilter withPayloadConverter(GrpcPayloadConverter payloadConverter) {
+        if (this.payloadConverter == payloadConverter) {
+            return this;
+        }
+        return new GrpcLogFilter(connect, disconnect, request, response, requestMetadataFilter, responseMetadataFilter, requestBodyFilter, responseBodyFilter, requestPayloadFilter, responsePayloadFilter, payloadConverter);
     }
 
     public boolean isDisconnect() {
@@ -191,5 +208,9 @@ public class GrpcLogFilter {
 
     public GrpcPayloadFilter getResponsePayloadFilter() {
         return responsePayloadFilter;
+    }
+
+    public GrpcPayloadConverter getPayloadConverter() {
+        return payloadConverter;
     }
 }

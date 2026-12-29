@@ -83,6 +83,55 @@ public class GrpcServerLoggingFilters {
 			return this;
 		}
 
+		/**
+		 * Set the protobuf to JSON converter for all services, unless another converter is configured for the service or method.
+		 * The default is the standard converter, {@linkplain GrpcPayloadConverter#JSON_FORMAT}.
+		 *
+		 * @param converter payload converter
+		 * @return this builder
+		 */
+
+		public Builder defaultPayloadConverter(GrpcPayloadConverter converter) {
+			filters.setDefaultPayloadConverter(converter);
+			return this;
+		}
+
+		/**
+		 * Set the protobuf to JSON converter for a service, independently of the logging configured for the service.
+		 * Payload filters require {@linkplain GrpcPayloadConverter#PROTOBUF_TO_JSON}.
+		 *
+		 * @param serviceName service name
+		 * @param converter payload converter
+		 * @return this builder
+		 */
+
+		public Builder payloadConverterForService(String serviceName, GrpcPayloadConverter converter) {
+			return payloadConverterForService(serviceName, converter, Collections.emptySet());
+		}
+
+		public Builder payloadConverterForService(String serviceName, GrpcPayloadConverter converter, String ... methods) {
+			return payloadConverterForService(serviceName, converter, toSet(methods));
+		}
+
+		public Builder payloadConverterForService(String serviceName, GrpcPayloadConverter converter, MethodDescriptor ... methods) {
+			return payloadConverterForService(serviceName, converter, toSet(methods));
+		}
+
+		/**
+		 * Set the protobuf to JSON converter for a service or some of its methods. The most specific converter applies:
+		 * method, service, then default.
+		 *
+		 * @param serviceName service name
+		 * @param converter payload converter
+		 * @param methods method names, or empty for the whole service
+		 * @return this builder
+		 */
+
+		public Builder payloadConverterForService(String serviceName, GrpcPayloadConverter converter, Set<String> methods) {
+			filters.putPayloadConverter(serviceName, methods, converter);
+			return this;
+		}
+
 		public Builder requestSummaryLoggingForService(String serviceName) {
 			return loggingForService(serviceName, GrpcLogFilter.REQUEST_SUMMARY, Collections.emptySet());
 		}

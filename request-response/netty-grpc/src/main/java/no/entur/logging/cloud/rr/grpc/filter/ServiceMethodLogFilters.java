@@ -6,10 +6,10 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Log filters and payload filters per service and per method, for the server and client logging filters builders.
+ * Log filters, payload filters and payload converters per service and per method, for the server and client logging filters builders.
  * <br><br>
- * Log filters and payload filters are resolved independently, the most specific first: method, service, then default.
- * Payload filters configured here take precedence over the payload filters of the log filters.
+ * These are resolved independently, the most specific first: method, service, then default.
+ * Payload filters and converters configured here take precedence over those of the log filters.
  */
 
 class ServiceMethodLogFilters {
@@ -63,6 +63,7 @@ class ServiceMethodLogFilters {
     private final Values<GrpcLogFilter> logFilters = new Values<>();
     private final Values<GrpcPayloadFilter> requestPayloadFilters = new Values<>();
     private final Values<GrpcPayloadFilter> responsePayloadFilters = new Values<>();
+    private final Values<GrpcPayloadConverter> payloadConverters = new Values<>();
 
     void setDefaultLogFilter(GrpcLogFilter filter) {
         logFilters.defaultValue = filter;
@@ -80,6 +81,20 @@ class ServiceMethodLogFilters {
     void setDefaultPayloadFilters(GrpcPayloadFilter requestFilter, GrpcPayloadFilter responseFilter) {
         requestPayloadFilters.defaultValue = requestFilter;
         responsePayloadFilters.defaultValue = responseFilter;
+    }
+
+    void setDefaultPayloadConverter(GrpcPayloadConverter converter) {
+        payloadConverters.defaultValue = converter;
+    }
+
+    /**
+     * @param serviceName service name
+     * @param methodNames method names, or empty for the whole service
+     * @param converter   payload converter
+     */
+
+    void putPayloadConverter(String serviceName, Set<String> methodNames, GrpcPayloadConverter converter) {
+        payloadConverters.put(serviceName, methodNames, converter);
     }
 
     void putLogFilter(String serviceName, Set<String> methodNames, GrpcLogFilter filter) {
@@ -105,24 +120,55 @@ class ServiceMethodLogFilters {
     /**
      * @param serviceName service name, or null for the default
      * @param methodName  method name, or null for the service
-     * @return the log filter, with payload filters
+     * @return the log filter, with payload filters and payload converter
+     * @throws IllegalStateException if payloads are to be filtered, but the payload converter does not support it
      */
 
     GrpcLogFilter resolve(String serviceName, String methodName) {
         GrpcLogFilter logFilter = logFilters.get(serviceName, methodName);
 
         GrpcPayloadFilter requestPayloadFilter = requestPayloadFilters.get(serviceName, methodName);
-        GrpcPayloadFilter responsePayloadFilter = responsePayloadFilters.get(serviceName, methodName);
-        if (requestPayloadFilter == null && responsePayloadFilter == null) {
-            return logFilter;
-        }
         if (requestPayloadFilter == null) {
             requestPayloadFilter = logFilter.getRequestPayloadFilter();
         }
+        GrpcPayloadFilter responsePayloadFilter = responsePayloadFilters.get(serviceName, methodName);
         if (responsePayloadFilter == null) {
             responsePayloadFilter = logFilter.getResponsePayloadFilter();
         }
-        return logFilter.withPayloadFilters(requestPayloadFilter, responsePayloadFilter);
+        GrpcPayloadConverter payloadConverter = payloadConverters.get(serviceName, methodName);
+        if (payloadConverter == null) {
+            payloadConverter = logFilter.getPayloadConverter();
+        }
+
+        GrpcLogFilter result = logFilter
+                .withPayloadFilters(requestPayloadFilter, responsePayloadFilter)
+                .withPayloadConverter(payloadConverter);
+        validate(result, serviceName, methodName);
+        return result;
+    }
+
+    /**
+     * Fail when configured, rather than for each logged payload.
+     */
+
+    private static void validate(GrpcLogFilter filter, String serviceName, String methodName) {
+        if (filter.getPayloadConverter() != GrpcPayloadConverter.JSON_FORMAT) {
+            return;
+        }
+        boolean filtered = filter.isRequest() && !filter.getRequestPayloadFilter().isNone()
+                || filter.isResponse() && !filter.getResponsePayloadFilter().isNone();
+        if (filtered) {
+            String target;
+            if (serviceName == null) {
+                target = "default logging";
+            } else if (methodName == null) {
+                target = "service " + serviceName;
+            } else {
+                target = "method " + serviceName + "/" + methodName;
+            }
+            throw new IllegalStateException("Payload filter configured for " + target + ", but payload converter "
+                    + GrpcPayloadConverter.JSON_FORMAT + " does not support payload filters, use " + GrpcPayloadConverter.PROTOBUF_TO_JSON);
+        }
     }
 
     /**
@@ -134,6 +180,7 @@ class ServiceMethodLogFilters {
         logFilters.addNames(names);
         requestPayloadFilters.addNames(names);
         responsePayloadFilters.addNames(names);
+        payloadConverters.addNames(names);
         return names;
     }
 }

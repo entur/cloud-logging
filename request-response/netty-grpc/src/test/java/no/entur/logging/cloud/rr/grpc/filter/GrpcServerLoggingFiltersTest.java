@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Set;
 
 import static com.google.common.truth.Truth.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class GrpcServerLoggingFiltersTest {
 
@@ -34,6 +35,7 @@ public class GrpcServerLoggingFiltersTest {
     public void testPayloadFiltersAreIndependentOfLogging() {
         GrpcServerLoggingFilters filters = GrpcServerLoggingFilters.newBuilder()
                 .classicDefaultLogging()
+                .defaultPayloadConverter(GrpcPayloadConverter.PROTOBUF_TO_JSON)
                 .fullLoggingForService("a")
                 .summaryLoggingForService("a", "summary")
                 .payloadFilterForService("a", anonymize)
@@ -65,14 +67,15 @@ public class GrpcServerLoggingFiltersTest {
         assertPayloadFilters(filter, prune, prune);
 
         // no payload filter for other methods
-        assertThat(filters.getFilter("b", "method")).isSameInstanceAs(GrpcLogFilter.REQUEST_RESPONSE);
-        assertThat(filters.getFilter("other", "method")).isSameInstanceAs(GrpcLogFilter.REQUEST_RESPONSE);
+        assertPayloadFilters(filters.getFilter("b", "method"), GrpcPayloadFilter.NONE, GrpcPayloadFilter.NONE);
+        assertPayloadFilters(filters.getFilter("other", "method"), GrpcPayloadFilter.NONE, GrpcPayloadFilter.NONE);
     }
 
     @Test
     public void testDefaultPayloadFilter() {
         GrpcServerLoggingFilters filters = GrpcServerLoggingFilters.newBuilder()
                 .classicDefaultLogging()
+                .defaultPayloadConverter(GrpcPayloadConverter.PROTOBUF_TO_JSON)
                 .defaultPayloadFilter(truncate)
                 .noLoggingForService("a", "none")
                 .payloadFilterForService("a", prune, GreetingServiceGrpc.getGreeting1Method())
@@ -88,6 +91,7 @@ public class GrpcServerLoggingFiltersTest {
     public void testRequestAndResponsePayloadFiltersFallBackIndependently() {
         GrpcServerLoggingFilters filters = GrpcServerLoggingFilters.newBuilder()
                 .classicDefaultLogging()
+                .defaultPayloadConverter(GrpcPayloadConverter.PROTOBUF_TO_JSON)
                 .defaultPayloadFilter(truncate, null)
                 .payloadFilterForService("a", anonymize, null, Set.of())
                 .payloadFilterForService("a", null, prune, Set.of("method"))
@@ -104,12 +108,43 @@ public class GrpcServerLoggingFiltersTest {
 
         GrpcServerLoggingFilters filters = GrpcServerLoggingFilters.newBuilder()
                 .classicDefaultLogging()
+                .defaultPayloadConverter(GrpcPayloadConverter.PROTOBUF_TO_JSON)
                 .loggingForService("a", logFilter)
                 .payloadFilterForService("a", null, prune, Set.of("method"))
                 .build();
 
-        assertThat(filters.getFilter("a", "other")).isSameInstanceAs(logFilter);
+        assertPayloadFilters(filters.getFilter("a", "other"), anonymize, anonymize);
         assertPayloadFilters(filters.getFilter("a", "method"), anonymize, prune);
+    }
+
+    @Test
+    public void testPayloadConverterPerServiceAndMethod() {
+        GrpcServerLoggingFilters filters = GrpcServerLoggingFilters.newBuilder()
+                .classicDefaultLogging()
+                .payloadConverterForService("a", GrpcPayloadConverter.PROTOBUF_TO_JSON)
+                .payloadConverterForService("a", GrpcPayloadConverter.JSON_FORMAT, "standard")
+                .payloadConverterForService("b", GrpcPayloadConverter.PROTOBUF_TO_JSON, GreetingServiceGrpc.getGreeting1Method())
+                .build();
+
+        assertThat(filters.getFilter("a", "method").getPayloadConverter()).isEqualTo(GrpcPayloadConverter.PROTOBUF_TO_JSON);
+        assertThat(filters.getFilter("a", "standard").getPayloadConverter()).isEqualTo(GrpcPayloadConverter.JSON_FORMAT);
+        assertThat(filters.getFilter("b", GreetingServiceGrpc.getGreeting1Method().getBareMethodName()).getPayloadConverter()).isEqualTo(GrpcPayloadConverter.PROTOBUF_TO_JSON);
+        // the standard converter is the default
+        assertThat(filters.getFilter("b", "method").getPayloadConverter()).isEqualTo(GrpcPayloadConverter.JSON_FORMAT);
+        assertThat(filters.getFilter("other", "method").getPayloadConverter()).isEqualTo(GrpcPayloadConverter.JSON_FORMAT);
+    }
+
+    @Test
+    public void testPayloadFilterRequiresProtobufToJson() {
+        GrpcServerLoggingFilters.Builder builder = GrpcServerLoggingFilters.newBuilder()
+                .classicDefaultLogging()
+                .payloadFilterForService("a", anonymize, "method");
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, builder::build);
+        assertThat(e).hasMessageThat().contains("a/method");
+
+        // not logged, so nothing to filter
+        builder.noLoggingForService("a", "method").build();
     }
 
     private static void assertPayloadFilters(GrpcLogFilter filter, GrpcPayloadFilter request, GrpcPayloadFilter response) {

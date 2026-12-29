@@ -27,19 +27,25 @@ The (per-path) supported logging modes are
 The only built-in path matcher is a prefix matcher, supply a custom `GrpcLogFilterPathMatcher` for more advanced
 matching, i.e. using Spring's Antmatcher.
 
+### Payload converter
+Payloads are converted to JSON using the standard protobuf converter (`JsonFormat`) by default. Use
+`payloadConverterForService(..)` or `defaultPayloadConverter(..)` on `GrpcServerLoggingFilters` / `GrpcClientLoggingFilters`
+to select [protobuf-to-json](https://github.com/entur/protobuf-to-json) (`GrpcPayloadConverter.PROTOBUF_TO_JSON`) per service
+and/or method. This requires a `SelectableGrpcPayloadJsonMapper`, which the Spring Boot autoconfiguration provides.
+
 ### Payload filtering
-Payloads are written as JSON using [protobuf-to-json](https://github.com/entur/protobuf-to-json) (see
-`ProtobufJsonWriterGrpcPayloadJsonMapper`), which can anonymize, prune and truncate fields while writing. Configure a
+The `PROTOBUF_TO_JSON` converter can anonymize, prune and truncate fields while writing. Configure a
 `GrpcPayloadFilter` per service and/or method using `GrpcServerLoggingFilters` / `GrpcClientLoggingFilters`:
 
 ```java
 GrpcServerLoggingFilters.newBuilder()
     .classicDefaultLogging()
+    .payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GrpcPayloadConverter.PROTOBUF_TO_JSON)
     .payloadFilterForService(GreetingServiceGrpc.SERVICE_NAME, GrpcPayloadFilter.newBuilder().withAnonymizeKeys("message").build(), GreetingServiceGrpc.getGreeting1Method())
     .build();
 ```
 
-Payload filters are resolved independently of the logging mode, the most specific first: method, service, then default.
+Payload filters and converters are resolved independently of the logging mode, the most specific first: method, service, then default.
 
 ## Example output
 
