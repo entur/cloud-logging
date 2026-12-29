@@ -76,8 +76,8 @@ public class GrpcServerLoggingFiltersTest {
         GrpcServerLoggingFilters.Builder builder = GrpcServerLoggingFilters.newBuilder()
                 .classicDefaultLogging()
                 .payloadConverterForService("a", message -> "service")
-                .payloadConverterForService("a", message -> "method", "method")
-                .payloadConverterForService("b", message -> "greeting1", GreetingServiceGrpc.getGreeting1Method());
+                .payloadConverterForService("a", "method", message -> "method")
+                .payloadConverterForService("b", GreetingServiceGrpc.getGreeting1Method(), message -> "greeting1");
 
         GrpcServerLoggingFilters filters = builder.build();
         assertPayloads(filters.getFilter("a", "other"), "service", "service");
@@ -166,7 +166,7 @@ public class GrpcServerLoggingFiltersTest {
         assertThat(e).hasMessageThat().contains("does not support filtering");
 
         // converter with support, for the filtered method only
-        builder.payloadConverterForService("a", filtering, "method").build();
+        builder.payloadConverterForService("a", "method", filtering).build();
     }
 
     @Test

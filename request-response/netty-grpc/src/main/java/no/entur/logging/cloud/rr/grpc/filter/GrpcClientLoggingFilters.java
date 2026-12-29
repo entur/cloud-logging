@@ -56,15 +56,15 @@ public class GrpcClientLoggingFilters {
 		 */
 
 		public Builder payloadConverterForService(String serviceName, GrpcPayloadJsonConverter converter) {
-			return payloadConverterForService(serviceName, converter, Collections.emptySet());
+			return payloadConverterForService(serviceName, Collections.emptySet(), converter);
 		}
 
-		public Builder payloadConverterForService(String serviceName, GrpcPayloadJsonConverter converter, String ... methods) {
-			return payloadConverterForService(serviceName, converter, toSet(methods));
+		public Builder payloadConverterForService(String serviceName, String method, GrpcPayloadJsonConverter converter) {
+			return payloadConverterForService(serviceName, Set.of(method), converter);
 		}
 
-		public Builder payloadConverterForService(String serviceName, GrpcPayloadJsonConverter converter, MethodDescriptor ... methods) {
-			return payloadConverterForService(serviceName, converter, toSet(methods));
+		public Builder payloadConverterForService(String serviceName, MethodDescriptor<?, ?> method, GrpcPayloadJsonConverter converter) {
+			return payloadConverterForService(serviceName, Set.of(method.getBareMethodName()), converter);
 		}
 
 		/**
@@ -72,12 +72,12 @@ public class GrpcClientLoggingFilters {
 		 * method, service, then default.
 		 *
 		 * @param serviceName service name
-		 * @param converter protobuf to JSON converter
 		 * @param methods method names, or empty for the whole service
+		 * @param converter protobuf to JSON converter
 		 * @return this builder
 		 */
 
-		public Builder payloadConverterForService(String serviceName, GrpcPayloadJsonConverter converter, Set<String> methods) {
+		public Builder payloadConverterForService(String serviceName, Set<String> methods, GrpcPayloadJsonConverter converter) {
 			filters.putPayloadConverter(serviceName, methods, converter);
 			return this;
 		}

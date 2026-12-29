@@ -233,7 +233,7 @@ public GrpcServerLoggingFilters grpcServerLoggingFilters(JsonFormatGrpcPayloadJs
     return GrpcServerLoggingFilters.newBuilder()
             .classicDefaultLogging()
             .payloadConverterForService(DocumentServiceGrpc.SERVICE_NAME, new MyConverter()) // whole service
-            .payloadConverterForService(DocumentServiceGrpc.SERVICE_NAME, jsonFormat, DocumentServiceGrpc.getListDocumentsMethod()) // single method
+            .payloadConverterForService(DocumentServiceGrpc.SERVICE_NAME, DocumentServiceGrpc.getListDocumentsMethod(), jsonFormat) // single method
             .build();
 }
 ```
