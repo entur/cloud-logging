@@ -7,6 +7,7 @@ import org.entur.oidc.grpc.test.GreetingRequest;
 import org.entur.oidc.grpc.test.GreetingServiceGrpc;
 import org.junit.jupiter.api.Test;
 
+import java.util.Set;
 import java.util.function.Consumer;
 
 import static com.google.common.truth.Truth.assertThat;
@@ -98,9 +99,9 @@ public class GrpcServerLoggingFiltersTest {
                 .defaultPayloadConverter(filtering)
                 .fullLoggingForService("a", "full")
                 .requestBodyFilterForService("a", anonymize)
-                .requestBodyFilterForService("a", prune, GreetingServiceGrpc.getGreeting1Method())
-                .requestBodyFilterForService("a", filter -> { }, "unfiltered")
-                .requestBodyFilterForService("b", prune, "method")
+                .requestBodyFilterForService("a", GreetingServiceGrpc.getGreeting1Method(), prune)
+                .requestBodyFilterForService("a", "unfiltered", filter -> { })
+                .requestBodyFilterForService("b", Set.of("method", "method2"), prune)
                 .build();
 
         assertThat(filters.getFilter("a", "full").isConnect()).isTrue();
@@ -111,6 +112,7 @@ public class GrpcServerLoggingFiltersTest {
 
         assertPayloads(filters.getFilter("a", "unfiltered"), NONE, NONE);
         assertPayloads(filters.getFilter("b", "method"), PRUNE, NONE);
+        assertPayloads(filters.getFilter("b", "method2"), PRUNE, NONE);
         assertPayloads(filters.getFilter("b", "other"), NONE, NONE);
         assertPayloads(filters.getFilter("other", "method"), NONE, NONE);
 
@@ -126,9 +128,9 @@ public class GrpcServerLoggingFiltersTest {
                 .defaultRequestBodyFilter(truncate)
                 .defaultResponseBodyFilter(anonymize)
                 .requestBodyFilterForService("a", anonymize)
-                .responseBodyFilterForService("a", prune, "method")
+                .responseBodyFilterForService("a", "method", prune)
                 .responseBodyFilterForService("b", truncate)
-                .responseBodyFilterForService("b", prune, GreetingServiceGrpc.getGreeting1Method())
+                .responseBodyFilterForService("b", GreetingServiceGrpc.getGreeting1Method(), prune)
                 .build();
 
         assertPayloads(filters.getFilter("other", "method"), TRUNCATE, ANONYMIZE);
@@ -142,14 +144,14 @@ public class GrpcServerLoggingFiltersTest {
     public void testRequestBodyFilterRequiresConverterWithFilteringSupport() {
         assertRequiresFilteringSupport("request", GrpcServerLoggingFilters.newBuilder()
                 .classicDefaultLogging()
-                .requestBodyFilterForService("a", anonymize, "method"));
+                .requestBodyFilterForService("a", "method", anonymize));
     }
 
     @Test
     public void testResponseBodyFilterRequiresConverterWithFilteringSupport() {
         assertRequiresFilteringSupport("response", GrpcServerLoggingFilters.newBuilder()
                 .classicDefaultLogging()
-                .responseBodyFilterForService("a", anonymize, "method"));
+                .responseBodyFilterForService("a", "method", anonymize));
     }
 
     private void assertRequiresFilteringSupport(String type, GrpcServerLoggingFilters.Builder builder) {
@@ -173,8 +175,8 @@ public class GrpcServerLoggingFiltersTest {
                 .classicDefaultLogging()
                 .noLoggingForService("a", "method")
                 .payloadConverterForService("a", notFiltering)
-                .requestBodyFilterForService("a", anonymize, "method")
-                .responseBodyFilterForService("a", anonymize, "method")
+                .requestBodyFilterForService("a", "method", anonymize)
+                .responseBodyFilterForService("a", "method", anonymize)
                 .build();
     }
 

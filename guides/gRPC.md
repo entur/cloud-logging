@@ -266,7 +266,7 @@ GrpcServerLoggingFilters.newBuilder()
                 .withPrunePaths("$.document.content")
                 .withMaxStringLength(1024))
         // single method
-        .responseBodyFilterForService(DocumentServiceGrpc.SERVICE_NAME, filter -> filter.withPruneKeys("token"), DocumentServiceGrpc.getLoginMethod())
+        .responseBodyFilterForService(DocumentServiceGrpc.SERVICE_NAME, DocumentServiceGrpc.getLoginMethod(), filter -> filter.withPruneKeys("token"))
         .build();
 ```
 

@@ -73,7 +73,7 @@ public class SpringGrpcPayloadJsonConverterTest extends SpringAbstractGrpcTest {
 			return GrpcServerLoggingFilters.newBuilder()
 					.classicDefaultLogging()
 					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, new MessageFieldConverter(GrpcPayloadFilter.NONE), GreetingServiceGrpc.getGreeting1Method())
-					.requestBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withAnonymizeKeys("message"), GreetingServiceGrpc.getGreeting1Method())
+					.requestBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), filter -> filter.withAnonymizeKeys("message"))
 					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, jsonFormat, GreetingServiceGrpc.getSummaryLoggingMethod())
 					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, message -> "{\"message\":\"custom\"}", GreetingServiceGrpc.getGreeting5Method())
 					.build();

@@ -104,15 +104,15 @@ public class GrpcClientLoggingFilters {
 		 */
 
 		public Builder requestBodyFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> filter) {
-			return requestBodyFilterForService(serviceName, filter, Collections.emptySet());
+			return requestBodyFilterForService(serviceName, Collections.emptySet(), filter);
 		}
 
-		public Builder requestBodyFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> filter, String ... methods) {
-			return requestBodyFilterForService(serviceName, filter, toSet(methods));
+		public Builder requestBodyFilterForService(String serviceName, String method, Consumer<GrpcPayloadFilter.Builder> filter) {
+			return requestBodyFilterForService(serviceName, Set.of(method), filter);
 		}
 
-		public Builder requestBodyFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> filter, MethodDescriptor ... methods) {
-			return requestBodyFilterForService(serviceName, filter, toSet(methods));
+		public Builder requestBodyFilterForService(String serviceName, MethodDescriptor<?, ?> method, Consumer<GrpcPayloadFilter.Builder> filter) {
+			return requestBodyFilterForService(serviceName, Set.of(method.getBareMethodName()), filter);
 		}
 
 		/**
@@ -120,12 +120,12 @@ public class GrpcClientLoggingFilters {
 		 * The most specific filter applies (filters are not combined): method, service, then default. An empty definition turns filtering off.
 		 *
 		 * @param serviceName service name
-		 * @param filter defines the filter
 		 * @param methods method names, or empty for the whole service
+		 * @param filter defines the filter
 		 * @return this builder
 		 */
 
-		public Builder requestBodyFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> filter, Set<String> methods) {
+		public Builder requestBodyFilterForService(String serviceName, Set<String> methods, Consumer<GrpcPayloadFilter.Builder> filter) {
 			filters.putRequestBodyFilter(serviceName, methods, toFilter(filter));
 			return this;
 		}
@@ -152,15 +152,15 @@ public class GrpcClientLoggingFilters {
 		 */
 
 		public Builder responseBodyFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> filter) {
-			return responseBodyFilterForService(serviceName, filter, Collections.emptySet());
+			return responseBodyFilterForService(serviceName, Collections.emptySet(), filter);
 		}
 
-		public Builder responseBodyFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> filter, String ... methods) {
-			return responseBodyFilterForService(serviceName, filter, toSet(methods));
+		public Builder responseBodyFilterForService(String serviceName, String method, Consumer<GrpcPayloadFilter.Builder> filter) {
+			return responseBodyFilterForService(serviceName, Set.of(method), filter);
 		}
 
-		public Builder responseBodyFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> filter, MethodDescriptor ... methods) {
-			return responseBodyFilterForService(serviceName, filter, toSet(methods));
+		public Builder responseBodyFilterForService(String serviceName, MethodDescriptor<?, ?> method, Consumer<GrpcPayloadFilter.Builder> filter) {
+			return responseBodyFilterForService(serviceName, Set.of(method.getBareMethodName()), filter);
 		}
 
 		/**
@@ -168,12 +168,12 @@ public class GrpcClientLoggingFilters {
 		 * The most specific filter applies (filters are not combined): method, service, then default. An empty definition turns filtering off.
 		 *
 		 * @param serviceName service name
-		 * @param filter defines the filter
 		 * @param methods method names, or empty for the whole service
+		 * @param filter defines the filter
 		 * @return this builder
 		 */
 
-		public Builder responseBodyFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> filter, Set<String> methods) {
+		public Builder responseBodyFilterForService(String serviceName, Set<String> methods, Consumer<GrpcPayloadFilter.Builder> filter) {
 			filters.putResponseBodyFilter(serviceName, methods, toFilter(filter));
 			return this;
 		}

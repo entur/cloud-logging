@@ -132,8 +132,8 @@ public class GrpcPayloadFilterLoggingTest {
                 .withFilters(GrpcServerLoggingFilters.newBuilder()
                         .classicDefaultLogging()
                         .payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, greeting1Converter, GreetingServiceGrpc.getGreeting1Method())
-                        .requestBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withAnonymizeKeys("message"), GreetingServiceGrpc.getGreeting1Method())
-                        .responseBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withPruneKeys("message"), GreetingServiceGrpc.getGreeting1Method())
+                        .requestBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), filter -> filter.withAnonymizeKeys("message"))
+                        .responseBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), filter -> filter.withPruneKeys("message"))
                         .build())
                 .build();
 
@@ -146,8 +146,8 @@ public class GrpcPayloadFilterLoggingTest {
                 .withFilters(GrpcClientLoggingFilters.newBuilder()
                         .classicDefaultLogging()
                         .payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, greeting1Converter, GreetingServiceGrpc.getGreeting1Method())
-                        .requestBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withPruneKeys("message"), GreetingServiceGrpc.getGreeting1Method())
-                        .responseBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withAnonymizeKeys("message"), GreetingServiceGrpc.getGreeting1Method())
+                        .requestBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), filter -> filter.withPruneKeys("message"))
+                        .responseBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), filter -> filter.withAnonymizeKeys("message"))
                         .build())
                 .build();
 

@@ -41,7 +41,7 @@ GrpcServerLoggingFilters.newBuilder()
     .classicDefaultLogging()
     .payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, myFilteringConverter)
     .requestBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withAnonymizeKeys("message"))
-    .responseBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withMaxStringLength(1024), GreetingServiceGrpc.getGreeting1Method())
+    .responseBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), filter -> filter.withMaxStringLength(1024))
     .build();
 ```
 
