@@ -225,8 +225,7 @@ to further customize logging.
 Request and response bodies are converted from protobuf to JSON by the `GrpcPayloadJsonConverter` bean. The default is
 `JsonFormatGrpcPayloadJsonConverter`, which uses the standard protobuf converter (`JsonFormat`). Create your own bean to replace it.
 
-A converter must be thread-safe. Bodies larger than `entur.logging.request-response.max-body-size` as JSON are omitted, regardless of the converter, but a
-converter should avoid converting too large messages in the first place, as that is a waste. Implement `isDeferrable(..)` to let bodies be
+A converter must be thread-safe, and the one replacing the default is responsible for limiting the size of the JSON. Implement `isDeferrable(..)` to let bodies be
 converted later, see the note above. `grpc-status-details` are always written by the `GrpcStatusMapper` bean.
 
 #### Payload filters
@@ -234,8 +233,8 @@ Define how request and response bodies are filtered per service and/or method, i
 
 ```java
 @Bean
-public GrpcServerLoggingFilters grpcServerLoggingFilters() {
-    return GrpcServerLoggingFilters.newBuilder()
+public GrpcServerLoggingFilters grpcServerLoggingFilters(GrpcServerLoggingFilters.Builder builder) {
+    return builder
             .classicDefaultLogging()
             // whole service, request and response bodies
             .payloadFilterForService(DocumentServiceGrpc.SERVICE_NAME, filter -> filter
@@ -261,11 +260,18 @@ exception (so the application does not start) if there is none. Providers are fo
 To choose the implementation yourself, configure a `GrpcPayloadJsonConverterFactory`, which returns a converter for a filter definition:
 
 ```java
-.payloadConverterFactoryForService(DocumentServiceGrpc.SERVICE_NAME, definition -> new MyFilteringConverter(definition))
+.payloadConverterFactoryForService(DocumentServiceGrpc.SERVICE_NAME, (definition, maxBodySize) -> new MyFilteringConverter(definition, maxBodySize))
 ```
 
 The factory is also used for bodies without a filter (`GrpcPayloadFilterDefinition.NONE`). Whether its converters perform the filtering is not checked, so
 throw an exception for definitions which are not supported.
+
+Filtered bodies which are larger than the max body size are omitted, regardless of the converter. The max body size is also passed to the factory (or provider), so that
+converters can avoid converting too large messages.
+
+> [!NOTE]
+> Inject `GrpcServerLoggingFilters.Builder` / `GrpcClientLoggingFilters.Builder`, as above, to use the configured `entur.logging.request-response.max-body-size`.
+> With `newBuilder()` the max body size for filters and factories is 200 KiB, unless set using `maxBodySize(..)`.
 
 #### Migrating from 8.x
 Applications which do not customize how bodies are converted or filtered, and do not use `loggingForService(..)` with methods, are not affected.
@@ -274,9 +280,8 @@ Applications which do not customize how bodies are converted or filtered, and do
 | --- | --- |
 | `GrpcPayloadJsonMapper` | `GrpcPayloadJsonConverter`; implement `convert(message)` and return filtered JSON |
 | `DefaultGrpcPayloadJsonMapper` | `JsonFormatGrpcPayloadJsonConverter` |
-| Interceptor constructors with deferral arguments | Take a `maxBodySize` too (`-1` for no limit), as do the `Ordered..` variants; `withMaxBodySize(..)` on the builders |
 | `withPayloadJsonMapper(..)` on the interceptor builders | `withPayloadConverter(..)` |
-| `GrpcBodyFilter`, and `withRequestBodyFilter(..)` / `withResponseBodyFilter(..)` on `GrpcLogFilter` | Removed. Use `payloadFilterForService(..)`, or a converter which filters: `payloadConverterFactoryForService(service, definition -> new MyFilteringConverter())` on `GrpcServerLoggingFilters` / `GrpcClientLoggingFilters`. To reuse an existing filter: `definition -> message -> filter(jsonFormat.convert(message))` |
+| `GrpcBodyFilter`, and `withRequestBodyFilter(..)` / `withResponseBodyFilter(..)` on `GrpcLogFilter` | Removed. Use `payloadFilterForService(..)`, or a converter which filters: `payloadConverterFactoryForService(service, (definition, maxBodySize) -> new MyFilteringConverter())` on `GrpcServerLoggingFilters` / `GrpcClientLoggingFilters`. To reuse an existing filter: `(definition, maxBodySize) -> message -> filter(jsonFormat.convert(message))` |
 | `loggingForService(service, filter, methods..)` | `loggingForService(service, method, filter)`, with a single method or a `Set` of method names |
 
 ### Optional: On-demand logging

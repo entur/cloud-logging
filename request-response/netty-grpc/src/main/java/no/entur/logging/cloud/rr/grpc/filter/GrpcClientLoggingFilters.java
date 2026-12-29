@@ -171,6 +171,19 @@ public class GrpcClientLoggingFilters {
 		}
 
 		/**
+		 * Set the max size of bodies converted by a {@linkplain GrpcPayloadJsonConverterFactory} or {@linkplain GrpcPayloadJsonConverterProvider}.
+		 * Larger bodies are omitted, i.e. replaced with a short description. The converter of the logging interceptor has its own limit.
+		 *
+		 * @param maxBodySize max length of the (filtered) JSON, 200 KiB by default
+		 * @return this builder
+		 */
+
+		public Builder maxBodySize(int maxBodySize) {
+			filters.setMaxBodySize(maxBodySize);
+			return this;
+		}
+
+		/**
 		 * Set the factory which creates payload converters for all services, unless another factory is configured for the service or method.
 		 * Without a factory, bodies without a filter are converted by the converter of the logging interceptor, i.e. the
 		 * {@linkplain GrpcPayloadJsonConverter} bean, and other bodies using the available {@linkplain GrpcPayloadJsonConverterProvider}s.

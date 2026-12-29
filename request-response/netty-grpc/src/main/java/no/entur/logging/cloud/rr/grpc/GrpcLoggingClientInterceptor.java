@@ -79,8 +79,6 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 
 		private boolean deferBodyMappingToEncoder;
 
-		private int maxBodySize = -1;
-
 		public Builder withFilters(GrpcClientLoggingFilters filters) {
 			this.filters = filters;
 			return this;
@@ -146,18 +144,6 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 			return this;
 		}
 
-		/**
-		 * Omit bodies (i.e. replace them with a short description) which are larger than this as JSON, regardless of the converter.
-		 *
-		 * @param maxBodySize max length of the JSON, or -1 for no limit (the default)
-		 * @return this builder
-		 */
-
-		public Builder withMaxBodySize(int maxBodySize) {
-			this.maxBodySize = maxBodySize;
-			return this;
-		}
-
 		public GrpcLoggingClientInterceptor build() {
 			if(payloadConverter == null) {
 				throw new IllegalStateException();
@@ -172,7 +158,7 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 				throw new IllegalStateException();
 			}
 
-			return new GrpcLoggingClientInterceptor(sink, filters, metadataJsonMapper, payloadConverter, deferredBodyMapping, deferBodyMappingToEncoder, maxBodySize);
+			return new GrpcLoggingClientInterceptor(sink, filters, metadataJsonMapper, payloadConverter, deferredBodyMapping, deferBodyMappingToEncoder);
 		}
 	}
 
@@ -186,14 +172,11 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 
 	protected final boolean deferBodyMappingToEncoder;
 
-	// max length of the JSON, or -1 for no limit
-	protected final int maxBodySize;
-
 	public GrpcLoggingClientInterceptor(GrpcSink sink, GrpcClientLoggingFilters filters, GrpcMetadataJsonMapper metadataJsonMapper, GrpcPayloadJsonConverter payloadConverter) {
-		this(sink, filters, metadataJsonMapper, payloadConverter, false, false, -1);
+		this(sink, filters, metadataJsonMapper, payloadConverter, false, false);
 	}
 
-	public GrpcLoggingClientInterceptor(GrpcSink sink, GrpcClientLoggingFilters filters, GrpcMetadataJsonMapper metadataJsonMapper, GrpcPayloadJsonConverter payloadConverter, boolean deferredBodyMapping, boolean deferBodyMappingToEncoder, int maxBodySize) {
+	public GrpcLoggingClientInterceptor(GrpcSink sink, GrpcClientLoggingFilters filters, GrpcMetadataJsonMapper metadataJsonMapper, GrpcPayloadJsonConverter payloadConverter, boolean deferredBodyMapping, boolean deferBodyMappingToEncoder) {
 		this.sink = sink;
 		this.filters = filters;
 		this.metadataJsonMapper = metadataJsonMapper;
@@ -201,7 +184,6 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 		// leaving mapping to the encoder implies deferring it
 		this.deferredBodyMapping = deferredBodyMapping || deferBodyMappingToEncoder;
 		this.deferBodyMappingToEncoder = deferBodyMappingToEncoder;
-		this.maxBodySize = maxBodySize;
 	}
 
 	@Override
@@ -273,7 +255,7 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 
 								int count = responseCounter.incrementAndGet();
 
-								GrpcPayload payload = new GrpcPayload(m, responsePayloadConverter, deferBodyMappingToEncoder, maxBodySize);
+								GrpcPayload payload = new GrpcPayload(m, responsePayloadConverter, deferBodyMappingToEncoder);
 								if (!isDeferredBodyMapping(m, responsePayloadConverter)) {
 									try {
 										payload.map();
@@ -360,7 +342,7 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 
 					int count = requestCounter.incrementAndGet();
 
-					GrpcPayload payload = new GrpcPayload(m, requestPayloadConverter, deferBodyMappingToEncoder, maxBodySize);
+					GrpcPayload payload = new GrpcPayload(m, requestPayloadConverter, deferBodyMappingToEncoder);
 					if (!isDeferredBodyMapping(m, requestPayloadConverter)) {
 						try {
 							payload.map();

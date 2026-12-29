@@ -19,7 +19,7 @@ import org.springframework.test.annotation.DirtiesContext;
 /**
  * Payload converters per method: a custom converter with a request filter, JsonFormat, a custom converter and the default converter.
  */
-@SpringBootTest
+@SpringBootTest(properties = "entur.logging.request-response.max-body-size=5000")
 @DirtiesContext
 @CaptureLogStatements(level = DevOpsLevel.DEBUG, value = {"no.entur", "org.entur"})
 public class SpringGrpcPayloadJsonConverterTest extends SpringAbstractGrpcTest {
@@ -52,13 +52,13 @@ public class SpringGrpcPayloadJsonConverterTest extends SpringAbstractGrpcTest {
 
 		@Bean
 		@Primary
-		public GrpcServerLoggingFilters payloadConverterLoggingFilters(JsonFormatGrpcPayloadJsonConverter jsonFormat) {
-			return GrpcServerLoggingFilters.newBuilder()
+		public GrpcServerLoggingFilters payloadConverterLoggingFilters(GrpcServerLoggingFilters.Builder builder, JsonFormatGrpcPayloadJsonConverter jsonFormat) {
+			return builder
 					.classicDefaultLogging()
-					.payloadConverterFactoryForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), definition -> definition.isNone() ? jsonFormat : new MessageFieldConverter("*"))
+					.payloadConverterFactoryForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), (definition, maxBodySize) -> definition.isNone() ? jsonFormat : new MessageFieldConverter("*"))
 					.requestPayloadFilterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), filter -> filter.withAnonymizeKeys("message"))
-					.payloadConverterFactoryForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getSummaryLoggingMethod(), definition -> jsonFormat)
-					.payloadConverterFactoryForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting5Method(), definition -> message -> "{\"message\":\"" + "custom".repeat(isLarge(message) ? 100_000 : 1) + "\"}")
+					.payloadConverterFactoryForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getSummaryLoggingMethod(), (definition, maxBodySize) -> jsonFormat)
+					.payloadConverterFactoryForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting5Method(), (definition, maxBodySize) -> message -> "{\"message\":\"" + "custom".repeat(isLarge(message) ? 1_000 : 1) + "\"}")
 					.build();
 		}
 	}

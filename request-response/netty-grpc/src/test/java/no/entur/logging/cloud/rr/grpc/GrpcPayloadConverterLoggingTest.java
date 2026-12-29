@@ -100,9 +100,9 @@ public class GrpcPayloadConverterLoggingTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     public void testRequestAndResponsePayloadConverterPerMethod(boolean deferredBodyMapping) throws Exception {
-        // greeting1 uses its own converters, and the other methods the converter of the interceptors, which returns too large bodies
-        GrpcPayloadJsonConverter defaultConverter = message -> "\"" + "x".repeat(100) + "\"";
-        GrpcPayloadJsonConverterFactory factory = definition -> new MessageFieldConverter(definition.getPrunePaths().isEmpty() ? "*" : "[removed]");
+        // greeting1 uses its own converters, and the other methods the converter of the interceptors
+        GrpcPayloadJsonConverter defaultConverter = message -> "\"standard\"";
+        GrpcPayloadJsonConverterFactory factory = (definition, maxBodySize) -> new MessageFieldConverter(definition.getPrunePaths().isEmpty() ? "*" : "[removed]");
         GrpcMetadataJsonMapper metadataJsonMapper = new DefaultMetadataJsonMapper(new JsonPrinterStatusMapper(JsonPrinterFactory.createPrinter(false, TypeRegistryFactory.createDefaultTypeRegistry())), new HashMap<>());
 
 
@@ -112,7 +112,6 @@ public class GrpcPayloadConverterLoggingTest {
                 .withMetadataJsonMapper(metadataJsonMapper)
                 .withSink(serverSink)
                 .withDeferredBodyMapping(deferredBodyMapping)
-                .withMaxBodySize(100)
                 .withFilters(GrpcServerLoggingFilters.newBuilder()
                         .classicDefaultLogging()
                         .payloadConverterFactoryForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), factory)
@@ -127,7 +126,6 @@ public class GrpcPayloadConverterLoggingTest {
                 .withMetadataJsonMapper(metadataJsonMapper)
                 .withSink(clientSink)
                 .withDeferredBodyMapping(deferredBodyMapping)
-                .withMaxBodySize(100)
                 .withFilters(GrpcClientLoggingFilters.newBuilder()
                         .classicDefaultLogging()
                         .payloadConverterFactoryForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), factory)
@@ -164,12 +162,12 @@ public class GrpcPayloadConverterLoggingTest {
         assertThat(clientSink.requests.get(0).getPayload().isMapped()).isEqualTo(!deferredBodyMapping);
         assertThat(clientSink.responses.get(0).getPayload().isMapped()).isEqualTo(!deferredBodyMapping);
 
-        assertThat(serverSink.requestBodies()).containsExactly("{\"message\":\"*\"}", "\"Omitted JSON message size 102\"").inOrder();
+        assertThat(serverSink.requestBodies()).containsExactly("{\"message\":\"*\"}", "\"standard\"").inOrder();
         assertThat(serverSink.responseBodies().get(0)).isEqualTo("{\"message\":\"[removed]\"}");
-        assertThat(serverSink.responseBodies().get(1)).isEqualTo("\"Omitted JSON message size 102\"");
+        assertThat(serverSink.responseBodies().get(1)).isEqualTo("\"standard\"");
 
-        assertThat(clientSink.requestBodies()).containsExactly("{\"message\":\"[removed]\"}", "\"Omitted JSON message size 102\"").inOrder();
+        assertThat(clientSink.requestBodies()).containsExactly("{\"message\":\"[removed]\"}", "\"standard\"").inOrder();
         assertThat(clientSink.responseBodies().get(0)).isEqualTo("{\"message\":\"*\"}");
-        assertThat(clientSink.responseBodies().get(1)).isEqualTo("\"Omitted JSON message size 102\"");
+        assertThat(clientSink.responseBodies().get(1)).isEqualTo("\"standard\"");
     }
 }

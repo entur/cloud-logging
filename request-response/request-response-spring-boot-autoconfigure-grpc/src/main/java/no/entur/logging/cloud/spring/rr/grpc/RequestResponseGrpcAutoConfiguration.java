@@ -17,9 +17,11 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Scope;
 
 import java.util.HashMap;
 
@@ -48,7 +50,10 @@ public class RequestResponseGrpcAutoConfiguration extends AbstractRequestRespons
     private boolean deferBodyMappingToEncoder;
 
     protected int getMaxBodySize() {
-        return grpcLoggingCloudProperties.getMaxBodySize(maxBodySize);
+        if(maxBodySize == -1) {
+            return grpcLoggingCloudProperties.getMaxBodySize();
+        }
+        return Math.min(grpcLoggingCloudProperties.getMaxBodySize(), maxBodySize);
     }
 
     protected int getMaxSize() {
@@ -85,6 +90,22 @@ public class RequestResponseGrpcAutoConfiguration extends AbstractRequestRespons
         return new DefaultMetadataJsonMapper(grpcStatusMapper, new HashMap<>());
     }
 
+    // for creating custom filters with the configured max body size
+    @Bean
+    @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
+    @ConditionalOnMissingBean(GrpcClientLoggingFilters.Builder.class)
+    public GrpcClientLoggingFilters.Builder grpcClientLoggingFiltersBuilder() {
+        return GrpcClientLoggingFilters.newBuilder().maxBodySize(getMaxBodySize());
+    }
+
+    // for creating custom filters with the configured max body size
+    @Bean
+    @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
+    @ConditionalOnMissingBean(GrpcServerLoggingFilters.Builder.class)
+    public GrpcServerLoggingFilters.Builder grpcServerLoggingFiltersBuilder() {
+        return GrpcServerLoggingFilters.newBuilder().maxBodySize(getMaxBodySize());
+    }
+
     @Bean
     @ConditionalOnMissingBean(GrpcClientLoggingFilters.class)
     public GrpcClientLoggingFilters grpcClientLoggingFilters() {
@@ -100,7 +121,7 @@ public class RequestResponseGrpcAutoConfiguration extends AbstractRequestRespons
     @Bean
     @ConditionalOnMissingBean(OrderedGrpcLoggingClientInterceptor.class)
     public OrderedGrpcLoggingClientInterceptor orderedGrpcLoggingClientInterceptor(GrpcPayloadJsonConverter grpcPayloadJsonConverter, GrpcMetadataJsonMapper grpcMetadataJsonMapper, GrpcSink grpcSink, GrpcClientLoggingFilters grpcServiceLoggingFilters) {
-        return new OrderedGrpcLoggingClientInterceptor(grpcSink, grpcServiceLoggingFilters, grpcMetadataJsonMapper, grpcPayloadJsonConverter, deferredBodyMapping, deferBodyMappingToEncoder, getMaxBodySize(), clientInterceptorOrder);
+        return new OrderedGrpcLoggingClientInterceptor(grpcSink, grpcServiceLoggingFilters, grpcMetadataJsonMapper, grpcPayloadJsonConverter, deferredBodyMapping, deferBodyMappingToEncoder, clientInterceptorOrder);
     }
 
     @Bean

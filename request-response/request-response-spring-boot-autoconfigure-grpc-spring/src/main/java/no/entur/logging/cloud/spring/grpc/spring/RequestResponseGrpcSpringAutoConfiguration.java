@@ -4,7 +4,6 @@ import no.entur.logging.cloud.rr.grpc.GrpcSink;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcMetadataJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
-import no.entur.logging.cloud.spring.rr.grpc.GrpcLoggingCloudProperties;
 import no.entur.logging.cloud.spring.rr.grpc.OrderedGrpcLoggingServerInterceptor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfigureBefore;
@@ -29,9 +28,6 @@ public class RequestResponseGrpcSpringAutoConfiguration {
     @Value("${entur.logging.request-response.grpc.server.interceptor-order:300}")
     private int serverInterceptorOrder;
 
-    @Value("${entur.logging.request-response.max-body-size:-1}")
-    private int maxBodySize;
-
     // on-demand logging discards most log statements, so only map bodies to JSON for those which are written
     @Value("${entur.logging.grpc.ondemand.enabled:false}")
     private boolean deferredBodyMapping;
@@ -43,8 +39,8 @@ public class RequestResponseGrpcSpringAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(OrderedGrpcLoggingServerInterceptor.class)
-    public OrderedGrpcLoggingServerInterceptor orderedGrpcLoggingServerInterceptor(GrpcPayloadJsonConverter grpcPayloadJsonConverter, GrpcMetadataJsonMapper grpcMetadataJsonMapper, GrpcSink grpcSink, GrpcServerLoggingFilters grpcServerLoggingFilters, GrpcLoggingCloudProperties grpcLoggingCloudProperties) {
-        return new OrderedGrpcLoggingServerInterceptor(grpcSink, grpcServerLoggingFilters, grpcMetadataJsonMapper, grpcPayloadJsonConverter, deferredBodyMapping, deferBodyMappingToEncoder, grpcLoggingCloudProperties.getMaxBodySize(maxBodySize), serverInterceptorOrder);
+    public OrderedGrpcLoggingServerInterceptor orderedGrpcLoggingServerInterceptor(GrpcPayloadJsonConverter grpcPayloadJsonConverter, GrpcMetadataJsonMapper grpcMetadataJsonMapper, GrpcSink grpcSink, GrpcServerLoggingFilters grpcServerLoggingFilters) {
+        return new OrderedGrpcLoggingServerInterceptor(grpcSink, grpcServerLoggingFilters, grpcMetadataJsonMapper, grpcPayloadJsonConverter, deferredBodyMapping, deferBodyMappingToEncoder, serverInterceptorOrder);
     }
 
     @Bean

@@ -72,8 +72,20 @@ class GrpcServiceMethodLogFilters {
     private record ConverterKey(GrpcPayloadJsonConverterFactory factory, GrpcPayloadFilterDefinition definition) {
     }
 
+    // max length of converted bodies. The default leaves room for headers, MDC etc. within the GCP log entry limit (256 KiB)
+    private int maxBodySize = 200 * 1024;
+
     // share converters between services and methods
     private final Map<ConverterKey, GrpcPayloadJsonConverter> converters = new HashMap<>();
+
+    void setMaxBodySize(int maxBodySize) {
+        if (maxBodySize < 0) {
+            throw new IllegalArgumentException("Expected non-negative max body size, got " + maxBodySize);
+        }
+        this.maxBodySize = maxBodySize;
+        // created for another size
+        converters.clear();
+    }
 
     void setDefaultLogFilter(GrpcLogFilter filter) {
         logFilters.defaultValue = filter;
@@ -151,7 +163,8 @@ class GrpcServiceMethodLogFilters {
         }
         return converters.computeIfAbsent(new ConverterKey(factory, definition), key -> {
             GrpcPayloadJsonConverterFactory creator = factory != null ? factory : GrpcPayloadJsonConverterProviders.find(definition);
-            return Objects.requireNonNull(creator.create(definition), () -> creator.getClass().getName() + " returned null");
+            GrpcPayloadJsonConverter converter = Objects.requireNonNull(creator.create(definition, maxBodySize), () -> creator.getClass().getName() + " returned null");
+            return new MaxBodySizeGrpcPayloadJsonConverter(converter, maxBodySize);
         });
     }
 

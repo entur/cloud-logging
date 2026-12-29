@@ -93,6 +93,24 @@ public class GrpcServerLoggingFiltersTest {
     }
 
     @Test
+    public void testMaxBodySize() {
+        GrpcServerLoggingFilters.Builder builder = GrpcServerLoggingFilters.newBuilder()
+                .classicDefaultLogging()
+                .defaultPayloadConverterFactory((definition, maxBodySize) -> message -> "\"max " + maxBodySize + "\"")
+                .payloadConverterFactoryForService("a", (definition, maxBodySize) -> message -> "x".repeat(maxBodySize + 1));
+
+        GrpcLogFilter filter = builder.build().getFilter("other", "method");
+        assertPayloads(filter, "\"max 204800\"", "\"max 204800\"");
+
+        GrpcServerLoggingFilters filters = builder.maxBodySize(100).build();
+        assertPayloads(filters.getFilter("other", "method"), "\"max 100\"", "\"max 100\"");
+        // regardless of the converter
+        assertPayloads(filters.getFilter("a", "method"), "\"Omitted JSON message size 101\"", "\"Omitted JSON message size 101\"");
+
+        assertThrows(IllegalArgumentException.class, () -> builder.maxBodySize(-1));
+    }
+
+    @Test
     public void testUnsupportedPayloadFilterFailsOnBuild() {
         GrpcServerLoggingFilters.Builder builder = GrpcServerLoggingFilters.newBuilder()
                 .classicDefaultLogging()
@@ -114,12 +132,12 @@ public class GrpcServerLoggingFiltersTest {
         assertThrows(NullPointerException.class, () -> builder.defaultPayloadConverterFactory(null));
         assertThrows(NullPointerException.class, () -> builder.payloadConverterFactoryForService("a", "method", null));
 
-        builder.defaultPayloadConverterFactory(definition -> null);
+        builder.defaultPayloadConverterFactory((definition, maxBodySize) -> null);
         assertThrows(NullPointerException.class, builder::build);
     }
 
     private static GrpcPayloadJsonConverterFactory describe(String name) {
-        return definition -> message -> name + definition.getPrunePaths();
+        return (definition, maxBodySize) -> message -> name + definition.getPrunePaths();
     }
 
     @Test

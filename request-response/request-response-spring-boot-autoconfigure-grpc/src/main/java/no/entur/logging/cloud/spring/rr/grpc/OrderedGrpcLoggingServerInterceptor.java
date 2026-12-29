@@ -18,7 +18,7 @@ public class OrderedGrpcLoggingServerInterceptor extends GrpcLoggingServerInterc
             GrpcMetadataJsonMapper metadataJsonMapper,
             GrpcPayloadJsonConverter payloadConverter,
             int order) {
-        this(sink, filters, metadataJsonMapper, payloadConverter, false, false, -1, order);
+        this(sink, filters, metadataJsonMapper, payloadConverter, false, false, order);
     }
 
     public OrderedGrpcLoggingServerInterceptor(
@@ -28,9 +28,8 @@ public class OrderedGrpcLoggingServerInterceptor extends GrpcLoggingServerInterc
             GrpcPayloadJsonConverter payloadConverter,
             boolean deferredBodyMapping,
             boolean deferBodyMappingToEncoder,
-            int maxBodySize,
             int order) {
-        super(sink, filters, metadataJsonMapper, payloadConverter, deferredBodyMapping, deferBodyMappingToEncoder, maxBodySize);
+        super(sink, filters, metadataJsonMapper, payloadConverter, deferredBodyMapping, deferBodyMappingToEncoder);
         this.order = order;
     }
 

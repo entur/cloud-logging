@@ -28,8 +28,8 @@ public interface GrpcPayloadJsonConverter {
      * Convert a message to filtered JSON.
      *
      * @param message message, never null
-     * @return raw JSON, or null for no body. JSON larger than the max body size is not logged, so preferably stop converting when
-     * it is exceeded, or avoid converting too large messages.
+     * @return raw JSON, or null for no body. A converter which is not created by a
+     * {@linkplain GrpcPayloadJsonConverterFactory} (i.e. the default converter) is responsible for limiting the size.
      * @throws IOException if the message cannot be converted
      */
 
