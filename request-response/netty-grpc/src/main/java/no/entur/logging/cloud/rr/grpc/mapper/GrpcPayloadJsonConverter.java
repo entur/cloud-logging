@@ -1,17 +1,16 @@
 package no.entur.logging.cloud.rr.grpc.mapper;
 
 import com.google.protobuf.MessageOrBuilder;
-import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilterCapability;
 
 import java.io.IOException;
 
 /**
- * Converts protobuf messages to JSON. The default can be replaced, and other converters can be configured per service and/or method, see
+ * Converts protobuf messages to (filtered) JSON. The result is logged as is, so a converter for messages with sensitive or large
+ * fields must remove, anonymize or truncate them, preferably while converting.
+ * <br><br>
+ * The default can be replaced, and other converters can be configured per service and/or method, see
  * {@code payloadConverterForService(..)} in {@linkplain no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters.Builder}
  * and {@linkplain no.entur.logging.cloud.rr.grpc.filter.GrpcClientLoggingFilters.Builder}.
- * <br><br>
- * A converter can also filter bodies while converting, see {@linkplain #performs(GrpcBodyFilterCapability)}; it gets the definition from its
- * {@linkplain GrpcPayloadJsonConverterFactory}.
  * <br><br>
  * Implementations must be thread-safe. If conversion is deferred (with on-demand logging, or with
  * {@code entur.logging.request-response.grpc.defer-body-mapping-to-encoder}), this might run on another thread than the one which
@@ -26,7 +25,7 @@ import java.io.IOException;
 public interface GrpcPayloadJsonConverter {
 
     /**
-     * Convert a message to JSON.
+     * Convert a message to filtered JSON.
      *
      * @param message message, never null
      * @return raw JSON, or null for no body. The converter is responsible for limiting the size.
@@ -34,19 +33,6 @@ public interface GrpcPayloadJsonConverter {
      */
 
     String convert(MessageOrBuilder message) throws IOException;
-
-    /**
-     * Check whether this converter performs a kind of filtering while converting. Only asked when filtering is defined for the service
-     * or method, and then for each kind of filtering in the definition passed to the {@linkplain GrpcPayloadJsonConverterFactory}. What
-     * the converter does not perform is left to the body filter.
-     *
-     * @param capability kind of filtering
-     * @return true if this converter performs it, as defined
-     */
-
-    default boolean performs(GrpcBodyFilterCapability capability) {
-        return false;
-    }
 
     /**
      * Check whether conversion can be deferred until the body is actually logged. A deferred message is retained until then, so

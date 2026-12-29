@@ -10,7 +10,6 @@ import com.google.protobuf.ByteString;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Message;
 import com.google.protobuf.util.JsonFormat;
-import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilterCapability;
 import org.entur.oidc.grpc.test.GreetingRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -96,13 +95,6 @@ public class JsonFormatGrpcPayloadJsonConverterTest {
 
         assertThat(converter.convert(request)).isEqualTo(JsonFormat.printer().print(request));
         assertThat(converter.convert(request.toBuilder())).isEqualTo(JsonFormat.printer().print(request));
-    }
-
-    @Test
-    public void doesNotFilter() {
-        for (GrpcBodyFilterCapability capability : GrpcBodyFilterCapability.values()) {
-            assertThat(converter.performs(capability)).isFalse();
-        }
     }
 
     @Test

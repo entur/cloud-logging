@@ -89,10 +89,10 @@ public class GrpcLoggingServerInterceptor implements ServerInterceptor {
          * The on-demand logging appender ({@code LoggingScopeAsyncAppender}) maps a deferred body as soon as the log statement is
          * known to be written; with other appenders it is mapped when the log statement is encoded, as with
          * {@linkplain #withDeferBodyMappingToEncoder(boolean)}, and the same restrictions apply. A deferred body might be mapped
-         * on another thread than the one which handles the call, so a custom converter or body filter must not depend on that
+         * on another thread than the one which handles the call, so a custom converter must not depend on that
          * thread's state, such as the MDC, the gRPC {@code Context} or other ThreadLocals.
          * <br><br>
-         * A converter or body filter must not log while mapping a deferred body.
+         * A converter must not log while mapping a deferred body.
          *
          * @param deferredBodyMapping true if mapping should be deferred
          * @return this builder
@@ -112,9 +112,9 @@ public class GrpcLoggingServerInterceptor implements ServerInterceptor {
          * If false (the default) and mapping is deferred, a body is mapped as soon as the log statement is known to be written,
          * i.e. when the on-demand logging appender post-processes it, on the thread which logs or flushes the on-demand logging scope.
          * <br><br>
-         * If true, a custom {@linkplain GrpcPayloadJsonConverter} or body filter runs on the async appender's worker thread, which is
+         * If true, a custom {@linkplain GrpcPayloadJsonConverter} runs on the async appender's worker thread, which is
          * the only thread emptying the log queue. Logging there while the queue is full would block the worker for good, and then
-         * every thread which logs, so a converter or body filter must
+         * every thread which logs, so a converter must
          * not log while mapping a deferred body.
          *
          * @param deferBodyMappingToEncoder true if mapping should be left to the encoder
@@ -244,7 +244,7 @@ public class GrpcLoggingServerInterceptor implements ServerInterceptor {
 
                         int count = responseCounter.incrementAndGet();
 
-                        GrpcPayload payload = new GrpcPayload(m, filter.getResponseBodyFilter(), responsePayloadConverter, deferBodyMappingToEncoder);
+                        GrpcPayload payload = new GrpcPayload(m, responsePayloadConverter, deferBodyMappingToEncoder);
                         if (!isDeferredBodyMapping(m, responsePayloadConverter)) {
                             try {
                                 payload.map();
@@ -331,7 +331,7 @@ public class GrpcLoggingServerInterceptor implements ServerInterceptor {
 
                         long timeRemainingUntilDeadlineInMilliseconds = getTimeRemainingUntilDeadlineInMilliseconds();
 
-                        GrpcPayload payload = new GrpcPayload(m, filter.getRequestBodyFilter(), requestPayloadConverter, deferBodyMappingToEncoder);
+                        GrpcPayload payload = new GrpcPayload(m, requestPayloadConverter, deferBodyMappingToEncoder);
                         if (!isDeferredBodyMapping(m, requestPayloadConverter)) {
                             try {
                                 payload.map();

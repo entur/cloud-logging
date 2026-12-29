@@ -7,13 +7,10 @@ import io.grpc.ServerInterceptors;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcClientLoggingFilters;
-import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilterCapability;
-import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilterDefinition;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters;
 import no.entur.logging.cloud.rr.grpc.mapper.DefaultMetadataJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcMetadataJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
-import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverterFactory;
 import no.entur.logging.cloud.rr.grpc.mapper.JsonPrinterFactory;
 import no.entur.logging.cloud.rr.grpc.mapper.JsonPrinterStatusMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.TypeRegistryFactory;
@@ -34,10 +31,10 @@ import java.util.stream.Collectors;
 import static com.google.common.truth.Truth.assertThat;
 
 /**
- * Payload converters and body filters per method, for both the server and the client interceptor.
+ * Payload converters per method, for both the server and the client interceptor.
  */
 
-public class GrpcBodyFilterLoggingTest {
+public class GrpcPayloadConverterLoggingTest {
 
     private static class CapturingGrpcSink implements GrpcSink {
 
@@ -77,31 +74,20 @@ public class GrpcBodyFilterLoggingTest {
     }
 
     /**
-     * Converter with (just enough) filtering support for the message field.
+     * Replaces the value of the message field.
      */
 
     private static class MessageFieldConverter implements GrpcPayloadJsonConverter {
 
-        private final GrpcBodyFilterDefinition filter;
+        private final String replacement;
 
-        private MessageFieldConverter(GrpcBodyFilterDefinition filter) {
-            this.filter = filter;
+        private MessageFieldConverter(String replacement) {
+            this.replacement = replacement;
         }
 
         @Override
         public String convert(MessageOrBuilder message) {
-            String value = (String) message.getField(message.getDescriptorForType().findFieldByName("message"));
-            if (filter.getPrunePaths().contains("$..message")) {
-                value = "[removed]";
-            } else if (filter.getAnonymizePaths().contains("$..message")) {
-                value = "*";
-            }
-            return "{\"message\":\"" + value + "\"}";
-        }
-
-        @Override
-        public boolean performs(GrpcBodyFilterCapability capability) {
-            return true;
+            return "{\"message\":\"" + replacement + "\"}";
         }
 
         @Override
@@ -112,10 +98,11 @@ public class GrpcBodyFilterLoggingTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    public void testPayloadConverterAndFilterPerMethod(boolean deferredBodyMapping) throws Exception {
-        // greeting1 uses its own converter, and the other methods the converter of the interceptors
+    public void testRequestAndResponsePayloadConverterPerMethod(boolean deferredBodyMapping) throws Exception {
+        // greeting1 uses its own converters, and the other methods the converter of the interceptors
         GrpcPayloadJsonConverter defaultConverter = message -> "\"standard\"";
-        GrpcPayloadJsonConverterFactory greeting1Converter = MessageFieldConverter::new;
+        GrpcPayloadJsonConverter anonymize = new MessageFieldConverter("*");
+        GrpcPayloadJsonConverter remove = new MessageFieldConverter("[removed]");
         GrpcMetadataJsonMapper metadataJsonMapper = new DefaultMetadataJsonMapper(new JsonPrinterStatusMapper(JsonPrinterFactory.createPrinter(false, TypeRegistryFactory.createDefaultTypeRegistry())), new HashMap<>());
 
 
@@ -127,9 +114,8 @@ public class GrpcBodyFilterLoggingTest {
                 .withDeferredBodyMapping(deferredBodyMapping)
                 .withFilters(GrpcServerLoggingFilters.newBuilder()
                         .classicDefaultLogging()
-                        .payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), greeting1Converter)
-                        .requestBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), filter -> filter.withAnonymizeKeys("message"))
-                        .responseBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), filter -> filter.withPruneKeys("message"))
+                        .requestPayloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), anonymize)
+                        .responsePayloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), remove)
                         .build())
                 .build();
 
@@ -141,9 +127,8 @@ public class GrpcBodyFilterLoggingTest {
                 .withDeferredBodyMapping(deferredBodyMapping)
                 .withFilters(GrpcClientLoggingFilters.newBuilder()
                         .classicDefaultLogging()
-                        .payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), greeting1Converter)
-                        .requestBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), filter -> filter.withPruneKeys("message"))
-                        .responseBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), filter -> filter.withAnonymizeKeys("message"))
+                        .requestPayloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), remove)
+                        .responsePayloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), anonymize)
                         .build())
                 .build();
 
@@ -169,7 +154,7 @@ public class GrpcBodyFilterLoggingTest {
             server.shutdownNow();
         }
 
-        // greeting1 is deferred until the body is read below, with its body filter
+        // greeting1 is deferred until the body is read below
         assertThat(serverSink.requests.get(0).getPayload().isMapped()).isEqualTo(!deferredBodyMapping);
         assertThat(serverSink.responses.get(0).getPayload().isMapped()).isEqualTo(!deferredBodyMapping);
         assertThat(clientSink.requests.get(0).getPayload().isMapped()).isEqualTo(!deferredBodyMapping);

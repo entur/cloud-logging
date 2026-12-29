@@ -3,7 +3,7 @@ package no.entur.logging.cloud.rr.grpc.filter;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
 
 /**
- * Which steps to log, and how to filter their metadata. Payload converters and body filters are configured in
+ * Which steps to log, and how to filter their metadata. Payload converters are configured in
  * {@linkplain GrpcServerLoggingFilters.Builder} and {@linkplain GrpcClientLoggingFilters.Builder}.
  */
 
@@ -99,42 +99,35 @@ public class GrpcLogFilter {
     protected final GrpcMetadataFilter requestMetadataFilter;
     protected final GrpcMetadataFilter responseMetadataFilter;
 
-    protected final GrpcBodyFilter requestBodyFilter;
-    protected final GrpcBodyFilter responseBodyFilter;
-
     // null for the converter of the logging interceptor
     protected final GrpcPayloadJsonConverter requestPayloadConverter;
     protected final GrpcPayloadJsonConverter responsePayloadConverter;
 
     public GrpcLogFilter(boolean connect, boolean disconnect, boolean request, boolean response, GrpcMetadataFilter requestMetadataFilter, GrpcMetadataFilter responseMetadataFilter) {
-        this(connect, disconnect, request, response, requestMetadataFilter, responseMetadataFilter, NoneGrpcBodyFilter.getInstance(), NoneGrpcBodyFilter.getInstance(), null, null);
+        this(connect, disconnect, request, response, requestMetadataFilter, responseMetadataFilter, null, null);
     }
 
-    protected GrpcLogFilter(boolean connect, boolean disconnect, boolean request, boolean response, GrpcMetadataFilter requestMetadataFilter, GrpcMetadataFilter responseMetadataFilter, GrpcBodyFilter requestBodyFilter, GrpcBodyFilter responseBodyFilter, GrpcPayloadJsonConverter requestPayloadConverter, GrpcPayloadJsonConverter responsePayloadConverter) {
+    protected GrpcLogFilter(boolean connect, boolean disconnect, boolean request, boolean response, GrpcMetadataFilter requestMetadataFilter, GrpcMetadataFilter responseMetadataFilter, GrpcPayloadJsonConverter requestPayloadConverter, GrpcPayloadJsonConverter responsePayloadConverter) {
         this.connect = connect;
         this.disconnect = disconnect;
         this.request = request;
         this.response = response;
         this.requestMetadataFilter = requestMetadataFilter;
         this.responseMetadataFilter = responseMetadataFilter;
-        this.requestBodyFilter = requestBodyFilter;
-        this.responseBodyFilter = responseBodyFilter;
         this.requestPayloadConverter = requestPayloadConverter;
         this.responsePayloadConverter = responsePayloadConverter;
     }
 
     /**
-     * Copy this filter with the converters and body filters resolved for a service or method.
+     * Copy this filter with the converters resolved for a service or method.
      *
      * @param requestPayloadConverter  converter for request payloads, or null for the converter of the logging interceptor
-     * @param requestBodyFilter        request body filter
      * @param responsePayloadConverter converter for response payloads, or null for the converter of the logging interceptor
-     * @param responseBodyFilter       response body filter
      * @return new filter
      */
 
-    GrpcLogFilter withBodies(GrpcPayloadJsonConverter requestPayloadConverter, GrpcBodyFilter requestBodyFilter, GrpcPayloadJsonConverter responsePayloadConverter, GrpcBodyFilter responseBodyFilter) {
-        return new GrpcLogFilter(connect, disconnect, request, response, requestMetadataFilter, responseMetadataFilter, requestBodyFilter, responseBodyFilter, requestPayloadConverter, responsePayloadConverter);
+    GrpcLogFilter withPayloadConverters(GrpcPayloadJsonConverter requestPayloadConverter, GrpcPayloadJsonConverter responsePayloadConverter) {
+        return new GrpcLogFilter(connect, disconnect, request, response, requestMetadataFilter, responseMetadataFilter, requestPayloadConverter, responsePayloadConverter);
     }
 
     public boolean isDisconnect() {
@@ -163,14 +156,6 @@ public class GrpcLogFilter {
 
     public GrpcMetadataFilter getResponseMetadataFilter() {
         return responseMetadataFilter;
-    }
-
-    public GrpcBodyFilter getRequestBodyFilter() {
-        return requestBodyFilter;
-    }
-
-    public GrpcBodyFilter getResponseBodyFilter() {
-        return responseBodyFilter;
     }
 
     /**

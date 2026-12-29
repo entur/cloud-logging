@@ -4,8 +4,6 @@ import com.google.protobuf.MessageOrBuilder;
 import no.entur.logging.cloud.api.DevOpsLevel;
 import no.entur.logging.cloud.logback.logstash.test.junit.CaptureLogStatements;
 import no.entur.logging.cloud.logback.logstash.test.junit.LogStatements;
-import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilterCapability;
-import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilterDefinition;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
 import no.entur.logging.cloud.rr.grpc.mapper.JsonFormatGrpcPayloadJsonConverter;
@@ -19,7 +17,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.test.annotation.DirtiesContext;
 
 /**
- * Payload converters per method: a custom converter with a request body filter, JsonFormat, a custom converter without filtering and the default converter.
+ * Payload converters per method: a custom converter for requests only, JsonFormat, a custom converter and the default converter.
  */
 @SpringBootTest
 @DirtiesContext
@@ -27,31 +25,20 @@ import org.springframework.test.annotation.DirtiesContext;
 public class SpringGrpcPayloadJsonConverterTest extends SpringAbstractGrpcTest {
 
 	/**
-	 * Converter with (just enough) filtering support for the message field.
+	 * Replaces the value of the message field.
 	 */
 
 	private static class MessageFieldConverter implements GrpcPayloadJsonConverter {
 
-		private final GrpcBodyFilterDefinition filter;
+		private final String replacement;
 
-		private MessageFieldConverter(GrpcBodyFilterDefinition filter) {
-			this.filter = filter;
+		private MessageFieldConverter(String replacement) {
+			this.replacement = replacement;
 		}
 
 		@Override
 		public String convert(MessageOrBuilder message) {
-			String value = (String) message.getField(message.getDescriptorForType().findFieldByName("message"));
-			if (filter.getPrunePaths().contains("$..message")) {
-				value = "[removed]";
-			} else if (filter.getAnonymizePaths().contains("$..message")) {
-				value = "*";
-			}
-			return "{\"message\":\"" + value + "\"}";
-		}
-
-		@Override
-		public boolean performs(GrpcBodyFilterCapability capability) {
-			return true;
+			return "{\"message\":\"" + replacement + "\"}";
 		}
 
 		@Override
@@ -68,10 +55,9 @@ public class SpringGrpcPayloadJsonConverterTest extends SpringAbstractGrpcTest {
 		public GrpcServerLoggingFilters payloadConverterLoggingFilters(JsonFormatGrpcPayloadJsonConverter jsonFormat) {
 			return GrpcServerLoggingFilters.newBuilder()
 					.classicDefaultLogging()
-					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), MessageFieldConverter::new)
-					.requestBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), filter -> filter.withAnonymizeKeys("message"))
-					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getSummaryLoggingMethod(), definition -> jsonFormat)
-					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting5Method(), definition -> message -> "{\"message\":\"custom\"}")
+					.requestPayloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), new MessageFieldConverter("*"))
+					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getSummaryLoggingMethod(), jsonFormat)
+					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting5Method(), message -> "{\"message\":\"custom\"}")
 					.build();
 		}
 	}

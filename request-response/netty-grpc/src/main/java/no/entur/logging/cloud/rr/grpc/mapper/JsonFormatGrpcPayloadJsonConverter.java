@@ -10,7 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Converts messages using the standard protobuf converter ({@linkplain JsonFormat}). Too large messages are omitted, i.e. replaced
- * with a short description. Does not filter; that is left to the body filter.
+ * with a short description. Does not filter.
  */
 
 public class JsonFormatGrpcPayloadJsonConverter implements GrpcPayloadJsonConverter {

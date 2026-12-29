@@ -3,7 +3,6 @@ package no.entur.logging.cloud.rr.grpc.message;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Message;
 import com.google.protobuf.MessageOrBuilder;
-import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilter;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
 import tools.jackson.core.io.JsonStringEncoder;
 
@@ -53,7 +52,6 @@ public class GrpcPayload {
     }
 
     protected volatile MessageOrBuilder message;
-    protected final GrpcBodyFilter filter;
     protected final GrpcPayloadJsonConverter converter;
     protected final boolean deferToEncoder;
 
@@ -64,35 +62,31 @@ public class GrpcPayload {
      * Constructor; the message is mapped by {@linkplain #prepareForWrite()}, or when first read, whichever comes first.
      *
      * @param message message
-     * @param filter body filter
      * @param converter message to JSON converter
      */
 
-    public GrpcPayload(MessageOrBuilder message, GrpcBodyFilter filter, GrpcPayloadJsonConverter converter) {
-        this(message, filter, converter, false);
+    public GrpcPayload(MessageOrBuilder message, GrpcPayloadJsonConverter converter) {
+        this(message, converter, false);
     }
 
     /**
      * Constructor
      *
      * @param message message
-     * @param filter body filter
      * @param converter message to JSON converter
      * @param deferToEncoder true if mapping should be left to whatever reads the body first (normally the encoder, when
      *                       the log statement is encoded), false if the message should be mapped by {@linkplain #prepareForWrite()}.
      */
 
-    public GrpcPayload(MessageOrBuilder message, GrpcBodyFilter filter, GrpcPayloadJsonConverter converter, boolean deferToEncoder) {
+    public GrpcPayload(MessageOrBuilder message, GrpcPayloadJsonConverter converter, boolean deferToEncoder) {
         // builders are mutable and not thread-safe, so take an immutable snapshot
         this.message = message instanceof Message.Builder builder ? builder.buildPartial() : message;
-        this.filter = filter;
         this.converter = converter;
         this.deferToEncoder = deferToEncoder;
     }
 
     protected GrpcPayload(String body) {
         this.message = null;
-        this.filter = null;
         this.converter = null;
         this.deferToEncoder = false;
         this.body = body;
@@ -133,7 +127,7 @@ public class GrpcPayload {
             synchronized (this) {
                 if (!mapped) {
                     try {
-                        body = convertAndFilter(message);
+                        body = convert(message);
                     } catch (Throwable e) {
                         if (!describeFailure) {
                             throw e;
@@ -149,7 +143,7 @@ public class GrpcPayload {
         }
     }
 
-    private String convertAndFilter(MessageOrBuilder message) throws InvalidProtocolBufferException {
+    private String convert(MessageOrBuilder message) throws InvalidProtocolBufferException {
         if (message == null) {
             return null;
         }
@@ -162,19 +156,8 @@ public class GrpcPayload {
         } catch (IOException e) {
             throw new InvalidProtocolBufferException(e);
         }
-        if (json == null) {
-            return null;
-        }
-
-        CharSequence filtered = filter.filterBody((CharSequence) json);
-        if (filtered == null) {
-            return "\"Unable to format message\"";
-        }
-        if (filtered.length() <= 2) {
-            // i.e. "{}"
-            return null;
-        }
-        return filtered.toString();
+        // omit empty bodies, i.e. "{}"
+        return json == null || json.length() <= 2 ? null : json;
     }
 
     /**

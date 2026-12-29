@@ -1,7 +1,6 @@
 package no.entur.logging.cloud.rr.grpc.message;
 
 import com.google.protobuf.InvalidProtocolBufferException;
-import no.entur.logging.cloud.rr.grpc.filter.NoneGrpcBodyFilter;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
 import org.entur.oidc.grpc.test.GreetingRequest;
 import org.junit.jupiter.api.Test;
@@ -25,7 +24,7 @@ public class GrpcPayloadTest {
             return "{\"message\":\"Hello\"}";
         };
 
-        GrpcPayload payload = new GrpcPayload(request, NoneGrpcBodyFilter.getInstance(), converter);
+        GrpcPayload payload = new GrpcPayload(request, converter);
         assertThat(payload.isMapped()).isFalse();
         assertThat(count.get()).isEqualTo(0);
 
@@ -42,7 +41,7 @@ public class GrpcPayloadTest {
             throw new InvalidProtocolBufferException("Cannot find type");
         };
 
-        GrpcPayload payload = new GrpcPayload(request, NoneGrpcBodyFilter.getInstance(), converter);
+        GrpcPayload payload = new GrpcPayload(request, converter);
 
         assertThrows(InvalidProtocolBufferException.class, payload::map);
         assertThat(payload.isMapped()).isTrue();
@@ -55,7 +54,7 @@ public class GrpcPayloadTest {
             throw new InvalidProtocolBufferException("Cannot find type \"x\"");
         };
 
-        GrpcPayload payload = new GrpcPayload(request, NoneGrpcBodyFilter.getInstance(), converter);
+        GrpcPayload payload = new GrpcPayload(request, converter);
 
         String body = payload.getBody();
 
@@ -70,7 +69,7 @@ public class GrpcPayloadTest {
             throw new InvalidProtocolBufferException("x".repeat(100_000));
         };
 
-        GrpcPayload payload = new GrpcPayload(request, NoneGrpcBodyFilter.getInstance(), converter);
+        GrpcPayload payload = new GrpcPayload(request, converter);
 
         String value = JsonMapper.builder().build().readTree(payload.getBody()).asString();
         assertThat(value).isEqualTo("Unable to format message: " + "x".repeat(GrpcPayload.MAX_FAILURE_DESCRIPTION_LENGTH) + "...");
@@ -82,7 +81,7 @@ public class GrpcPayloadTest {
             throw new IllegalStateException();
         };
 
-        GrpcPayload payload = new GrpcPayload(request, NoneGrpcBodyFilter.getInstance(), converter);
+        GrpcPayload payload = new GrpcPayload(request, converter);
 
         String value = JsonMapper.builder().build().readTree(payload.getBody()).asString();
         assertThat(value).isEqualTo("Unable to format message: java.lang.IllegalStateException");
@@ -99,7 +98,7 @@ public class GrpcPayloadTest {
 
     @Test
     public void releasesMessageAfterMapping() {
-        GrpcPayload payload = new GrpcPayload(request, NoneGrpcBodyFilter.getInstance(), m -> "{}");
+        GrpcPayload payload = new GrpcPayload(request, m -> "{}");
         assertThat(payload.getMessage()).isSameInstanceAs(request);
 
         payload.getBody();
@@ -109,7 +108,7 @@ public class GrpcPayloadTest {
 
     @Test
     public void releasesMessageAfterMappingFailure() {
-        GrpcPayload payload = new GrpcPayload(request, NoneGrpcBodyFilter.getInstance(), m -> {
+        GrpcPayload payload = new GrpcPayload(request, m -> {
             throw new InvalidProtocolBufferException("fail");
         });
 
@@ -122,7 +121,7 @@ public class GrpcPayloadTest {
     public void snapshotsBuilder() {
         GreetingRequest.Builder builder = GreetingRequest.newBuilder().setMessage("Hello");
         // map the message which was passed to the converter
-        GrpcPayload payload = new GrpcPayload(builder, NoneGrpcBodyFilter.getInstance(), m -> ((GreetingRequest) m).getMessage());
+        GrpcPayload payload = new GrpcPayload(builder, m -> ((GreetingRequest) m).getMessage());
 
         builder.setMessage("Changed");
 
@@ -131,7 +130,7 @@ public class GrpcPayloadTest {
 
     @Test
     public void prepareForWriteMapsMessageByDefault() {
-        GrpcPayload payload = new GrpcPayload(request, NoneGrpcBodyFilter.getInstance(), m -> "{}");
+        GrpcPayload payload = new GrpcPayload(request, m -> "{}");
         assertThat(payload.isDeferredToEncoder()).isFalse();
 
         payload.prepareForWrite();
@@ -142,7 +141,7 @@ public class GrpcPayloadTest {
     @Test
     public void prepareForWriteLeavesMessageForEncoderWhenDeferred() {
         AtomicInteger count = new AtomicInteger();
-        GrpcPayload payload = new GrpcPayload(request, NoneGrpcBodyFilter.getInstance(), m -> {
+        GrpcPayload payload = new GrpcPayload(request, m -> {
             count.incrementAndGet();
             return "{\"a\":1}";
         }, true);
@@ -163,7 +162,7 @@ public class GrpcPayloadTest {
     @Test
     public void prepareForWriteDoesNotMapTwice() {
         AtomicInteger count = new AtomicInteger();
-        GrpcPayload payload = new GrpcPayload(request, NoneGrpcBodyFilter.getInstance(), m -> {
+        GrpcPayload payload = new GrpcPayload(request, m -> {
             count.incrementAndGet();
             return "{}";
         });
@@ -185,21 +184,15 @@ public class GrpcPayloadTest {
     }
 
     @Test
-    public void filtersConvertedBody() {
-        assertThat(new GrpcPayload(request, body -> body.replace("Hello", "filtered"), m -> "{\"message\":\"Hello\"}").getBody()).isEqualTo("{\"message\":\"filtered\"}");
-        assertThat(new GrpcPayload(request, body -> null, m -> "{\"message\":\"Hello\"}").getBody()).isEqualTo("\"Unable to format message\"");
-    }
-
-    @Test
     public void emptyBodyIsNull() {
-        assertThat(new GrpcPayload(request, NoneGrpcBodyFilter.getInstance(), m -> "{}").getBody()).isNull();
-        assertThat(new GrpcPayload(request, NoneGrpcBodyFilter.getInstance(), m -> null).getBody()).isNull();
-        assertThat(new GrpcPayload(null, NoneGrpcBodyFilter.getInstance(), m -> "not invoked").getBody()).isNull();
+        assertThat(new GrpcPayload(request, m -> "{}").getBody()).isNull();
+        assertThat(new GrpcPayload(request, m -> null).getBody()).isNull();
+        assertThat(new GrpcPayload(null, m -> "not invoked").getBody()).isNull();
     }
 
     @Test
     public void bodyDescribesOtherIOException() {
-        String body = new GrpcPayload(request, NoneGrpcBodyFilter.getInstance(), m -> {
+        String body = new GrpcPayload(request, m -> {
             throw new IOException("fail");
         }).getBody();
 
