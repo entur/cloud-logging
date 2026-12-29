@@ -48,24 +48,33 @@ public class GrpcPayloadJsonConverterProvidersTest {
 
     @Test
     public void selectsFirstProviderWhichSupportsAllFiltering() throws Exception {
-        assertThat(convert(GrpcPayloadJsonConverterProviders.create(anonymize, List.of(a, b)))).isEqualTo("a[$..message]");
-        assertThat(convert(GrpcPayloadJsonConverterProviders.create(anonymizeAndPrune, List.of(a, b)))).isEqualTo("b[$..message]");
+        assertThat(convert(GrpcPayloadJsonConverterProviders.create(anonymize, List.of(a, b), List.of()))).isEqualTo("a[$..message]");
+        assertThat(convert(GrpcPayloadJsonConverterProviders.create(anonymizeAndPrune, List.of(a, b), List.of()))).isEqualTo("b[$..message]");
+    }
+
+    @Test
+    public void usesBuiltInProviderIfNoDiscoveredProviderSupportsAllFiltering() throws Exception {
+        // discovered providers override the built-in ones
+        assertThat(convert(GrpcPayloadJsonConverterProviders.create(anonymize, List.of(a), List.of(b)))).isEqualTo("a[$..message]");
+
+        assertThat(convert(GrpcPayloadJsonConverterProviders.create(anonymizeAndPrune, List.of(a), List.of(b)))).isEqualTo("b[$..message]");
+        assertThat(convert(GrpcPayloadJsonConverterProviders.create(anonymize, List.of(), List.of(b)))).isEqualTo("b[$..message]");
     }
 
     @Test
     public void failsIfNoProviderSupportsAllFiltering() {
-        IllegalStateException e = assertThrows(IllegalStateException.class, () -> GrpcPayloadJsonConverterProviders.create(anonymizeAndPrune, List.of(a)));
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> GrpcPayloadJsonConverterProviders.create(anonymizeAndPrune, List.of(a), List.of()));
         assertThat(e).hasMessageThat().contains("No available payload converter supports [ANONYMIZE, PRUNE]");
         assertThat(e).hasMessageThat().contains("TestProvider does not support [PRUNE]");
 
-        e = assertThrows(IllegalStateException.class, () -> GrpcPayloadJsonConverterProviders.create(anonymize, List.of()));
+        e = assertThrows(IllegalStateException.class, () -> GrpcPayloadJsonConverterProviders.create(anonymize, List.of(), List.of()));
         assertThat(e).hasMessageThat().contains("GrpcPayloadJsonConverterProvider found");
     }
 
     @Test
     public void failsIfProviderReturnsNull() {
         TestProvider provider = new TestProvider(null, Set.of(GrpcPayloadFilterCapability.ANONYMIZE));
-        assertThrows(NullPointerException.class, () -> GrpcPayloadJsonConverterProviders.create(anonymize, List.of(provider)));
+        assertThrows(NullPointerException.class, () -> GrpcPayloadJsonConverterProviders.create(anonymize, List.of(provider), List.of()));
     }
 
     @Test

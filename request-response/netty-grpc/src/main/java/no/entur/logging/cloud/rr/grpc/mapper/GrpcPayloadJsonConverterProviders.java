@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.ServiceLoader;
 import java.util.Set;
 
 /**
@@ -12,15 +13,27 @@ import java.util.Set;
 
 class GrpcPayloadJsonConverterProviders {
 
+    /** Implementations included in this library, used if no provider found by the service loader supports the filtering. None so far. */
+    private static final List<GrpcPayloadJsonConverterProvider> BUILT_IN = List.of();
+
     private GrpcPayloadJsonConverterProviders() {
     }
 
-    static GrpcPayloadJsonConverter create(GrpcPayloadFilterDefinition definition, Iterable<GrpcPayloadJsonConverterProvider> providers) {
+    static GrpcPayloadJsonConverter create(GrpcPayloadFilterDefinition definition) {
+        return create(definition, ServiceLoader.load(GrpcPayloadJsonConverterProvider.class), BUILT_IN);
+    }
+
+    static GrpcPayloadJsonConverter create(GrpcPayloadFilterDefinition definition, Iterable<GrpcPayloadJsonConverterProvider> discovered, List<GrpcPayloadJsonConverterProvider> builtIn) {
         if (definition.isNone()) {
             throw new IllegalArgumentException("Expected filtering");
         }
 
         List<String> rejected = new ArrayList<>();
+        // discovered providers first, so that applications can override the built-in ones
+        List<GrpcPayloadJsonConverterProvider> providers = new ArrayList<>();
+        discovered.forEach(providers::add);
+        providers.addAll(builtIn);
+
         for (GrpcPayloadJsonConverterProvider provider : providers) {
             Set<GrpcPayloadFilterCapability> unsupported = EnumSet.noneOf(GrpcPayloadFilterCapability.class);
             for (GrpcPayloadFilterCapability capability : definition.getCapabilities()) {

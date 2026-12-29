@@ -3,7 +3,6 @@ package no.entur.logging.cloud.rr.grpc.mapper;
 import com.google.protobuf.MessageOrBuilder;
 
 import java.io.IOException;
-import java.util.ServiceLoader;
 import java.util.function.Consumer;
 
 /**
@@ -28,7 +27,7 @@ public interface GrpcPayloadJsonConverter {
 
     /**
      * Create a converter which performs some filtering, using the first available {@linkplain GrpcPayloadJsonConverterProvider}
-     * (found using {@linkplain ServiceLoader}) which supports all of it.
+     * which supports all of it: first those found using {@linkplain java.util.ServiceLoader}, then those included in this library.
      *
      * @param filter defines the filtering, i.e. {@code filter -> filter.withAnonymizeKeys("password")}
      * @return converter
@@ -39,7 +38,7 @@ public interface GrpcPayloadJsonConverter {
     static GrpcPayloadJsonConverter create(Consumer<GrpcPayloadFilterDefinition.Builder> filter) {
         GrpcPayloadFilterDefinition.Builder builder = GrpcPayloadFilterDefinition.newBuilder();
         filter.accept(builder);
-        return GrpcPayloadJsonConverterProviders.create(builder.build(), ServiceLoader.load(GrpcPayloadJsonConverterProvider.class));
+        return GrpcPayloadJsonConverterProviders.create(builder.build());
     }
 
     /**

@@ -258,9 +258,10 @@ Alternatively, define the filtering, and let an available implementation create 
 
 This uses the first `GrpcPayloadJsonConverterProvider` which supports all the filtering, and throws an exception (so the application does not start) if there is none.
 Providers are found using `ServiceLoader`, so list yours in `META-INF/services/no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverterProvider`.
+They take precedence over any provider included in this library.
 
 > [!NOTE]
-> The included converter does not filter, and no provider is included.
+> The included converter does not filter, and no provider is included yet.
 
 A converter must be thread-safe and is responsible for limiting the size of the JSON. Implement `isDeferrable(..)` to let bodies be converted later, see the note above.
 
