@@ -4,7 +4,8 @@ import com.google.protobuf.MessageOrBuilder;
 import no.entur.logging.cloud.api.DevOpsLevel;
 import no.entur.logging.cloud.logback.logstash.test.junit.CaptureLogStatements;
 import no.entur.logging.cloud.logback.logstash.test.junit.LogStatements;
-import no.entur.logging.cloud.rr.grpc.filter.GrpcPayloadFilter;
+import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilterCapability;
+import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilterDefinition;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
 import no.entur.logging.cloud.rr.grpc.mapper.JsonFormatGrpcPayloadJsonConverter;
@@ -31,9 +32,9 @@ public class SpringGrpcPayloadJsonConverterTest extends SpringAbstractGrpcTest {
 
 	private static class MessageFieldConverter implements GrpcPayloadJsonConverter {
 
-		private final GrpcPayloadFilter filter;
+		private final GrpcBodyFilterDefinition filter;
 
-		private MessageFieldConverter(GrpcPayloadFilter filter) {
+		private MessageFieldConverter(GrpcBodyFilterDefinition filter) {
 			this.filter = filter;
 		}
 
@@ -49,12 +50,12 @@ public class SpringGrpcPayloadJsonConverterTest extends SpringAbstractGrpcTest {
 		}
 
 		@Override
-		public boolean isFilteringSupported() {
+		public boolean supports(GrpcBodyFilterCapability capability) {
 			return true;
 		}
 
 		@Override
-		public GrpcPayloadJsonConverter withFilter(GrpcPayloadFilter filter) {
+		public GrpcPayloadJsonConverter withDefinition(GrpcBodyFilterDefinition filter) {
 			return new MessageFieldConverter(filter);
 		}
 
@@ -72,7 +73,7 @@ public class SpringGrpcPayloadJsonConverterTest extends SpringAbstractGrpcTest {
 		public GrpcServerLoggingFilters payloadConverterLoggingFilters(JsonFormatGrpcPayloadJsonConverter jsonFormat) {
 			return GrpcServerLoggingFilters.newBuilder()
 					.classicDefaultLogging()
-					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), new MessageFieldConverter(GrpcPayloadFilter.NONE))
+					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), new MessageFieldConverter(GrpcBodyFilterDefinition.NONE))
 					.requestBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), filter -> filter.withAnonymizeKeys("message"))
 					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getSummaryLoggingMethod(), jsonFormat)
 					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting5Method(), message -> "{\"message\":\"custom\"}")

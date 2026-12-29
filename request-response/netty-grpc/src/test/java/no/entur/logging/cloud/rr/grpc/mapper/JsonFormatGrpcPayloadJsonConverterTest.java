@@ -1,7 +1,8 @@
 package no.entur.logging.cloud.rr.grpc.mapper;
 
 import com.google.protobuf.util.JsonFormat;
-import no.entur.logging.cloud.rr.grpc.filter.GrpcPayloadFilter;
+import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilterCapability;
+import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilterDefinition;
 import no.entur.logging.cloud.rr.grpc.filter.NoneGrpcBodyFilter;
 import org.entur.oidc.grpc.test.GreetingRequest;
 import org.junit.jupiter.api.Test;
@@ -32,8 +33,10 @@ public class JsonFormatGrpcPayloadJsonConverterTest {
 
     @Test
     public void testFilteringIsNotSupported() {
-        assertThat(converter.isFilteringSupported()).isFalse();
-        assertThrows(UnsupportedOperationException.class, () -> converter.withFilter(GrpcPayloadFilter.newBuilder().withAnonymizeKeys("message").build()));
+        for (GrpcBodyFilterCapability capability : GrpcBodyFilterCapability.values()) {
+            assertThat(converter.supports(capability)).isFalse();
+        }
+        assertThrows(UnsupportedOperationException.class, () -> converter.withDefinition(GrpcBodyFilterDefinition.newBuilder().withAnonymizeKeys("message").build()));
     }
 
     @Test

@@ -7,7 +7,8 @@ import io.grpc.ServerInterceptors;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcClientLoggingFilters;
-import no.entur.logging.cloud.rr.grpc.filter.GrpcPayloadFilter;
+import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilterCapability;
+import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilterDefinition;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters;
 import no.entur.logging.cloud.rr.grpc.mapper.DefaultMetadataJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcMetadataJsonMapper;
@@ -36,7 +37,7 @@ import static com.google.common.truth.Truth.assertThat;
  * Payload converters and body filters per method, for both the server and the client interceptor.
  */
 
-public class GrpcPayloadFilterLoggingTest {
+public class GrpcBodyFilterLoggingTest {
 
     private static class CapturingGrpcSink implements GrpcSink {
 
@@ -81,9 +82,9 @@ public class GrpcPayloadFilterLoggingTest {
 
     private static class MessageFieldConverter implements GrpcPayloadJsonConverter {
 
-        private final GrpcPayloadFilter filter;
+        private final GrpcBodyFilterDefinition filter;
 
-        private MessageFieldConverter(GrpcPayloadFilter filter) {
+        private MessageFieldConverter(GrpcBodyFilterDefinition filter) {
             this.filter = filter;
         }
 
@@ -99,12 +100,12 @@ public class GrpcPayloadFilterLoggingTest {
         }
 
         @Override
-        public boolean isFilteringSupported() {
+        public boolean supports(GrpcBodyFilterCapability capability) {
             return true;
         }
 
         @Override
-        public GrpcPayloadJsonConverter withFilter(GrpcPayloadFilter filter) {
+        public GrpcPayloadJsonConverter withDefinition(GrpcBodyFilterDefinition filter) {
             return new MessageFieldConverter(filter);
         }
 
@@ -119,7 +120,7 @@ public class GrpcPayloadFilterLoggingTest {
     public void testPayloadConverterAndFilterPerMethod(boolean deferredBodyMapping) throws Exception {
         // greeting1 uses its own converter, and the other methods the mapper of the interceptors
         GrpcPayloadJsonMapper payloadJsonMapper = (m, filter) -> "\"standard\"";
-        GrpcPayloadJsonConverter greeting1Converter = new MessageFieldConverter(GrpcPayloadFilter.NONE);
+        GrpcPayloadJsonConverter greeting1Converter = new MessageFieldConverter(GrpcBodyFilterDefinition.NONE);
         GrpcMetadataJsonMapper metadataJsonMapper = new DefaultMetadataJsonMapper(new JsonPrinterStatusMapper(JsonPrinterFactory.createPrinter(false, TypeRegistryFactory.createDefaultTypeRegistry())), new HashMap<>());
 
 

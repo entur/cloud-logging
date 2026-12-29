@@ -84,13 +84,14 @@ public class GrpcClientLoggingFilters {
 
 		/**
 		 * Filter request bodies of all services, unless another request body filter is configured for the service or method.
-		 * Requires a payload converter which supports filtering, see {@linkplain GrpcPayloadJsonConverter#isFilteringSupported()}.
+		 * Performed by the payload converter or by the {@linkplain GrpcBodyFilter} of the {@linkplain GrpcLogFilter}, so one of
+		 * them must support it, see {@linkplain GrpcBodyFilter#supports(GrpcBodyFilterCapability)}.
 		 *
 		 * @param filter defines the filter, i.e. {@code filter -> filter.withAnonymizeKeys("password")}
 		 * @return this builder
 		 */
 
-		public Builder defaultRequestBodyFilter(Consumer<GrpcPayloadFilter.Builder> filter) {
+		public Builder defaultRequestBodyFilter(Consumer<GrpcBodyFilterDefinition.Builder> filter) {
 			filters.setDefaultRequestBodyFilter(toFilter(filter));
 			return this;
 		}
@@ -103,15 +104,15 @@ public class GrpcClientLoggingFilters {
 		 * @return this builder
 		 */
 
-		public Builder requestBodyFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> filter) {
+		public Builder requestBodyFilterForService(String serviceName, Consumer<GrpcBodyFilterDefinition.Builder> filter) {
 			return requestBodyFilterForService(serviceName, Collections.emptySet(), filter);
 		}
 
-		public Builder requestBodyFilterForService(String serviceName, String method, Consumer<GrpcPayloadFilter.Builder> filter) {
+		public Builder requestBodyFilterForService(String serviceName, String method, Consumer<GrpcBodyFilterDefinition.Builder> filter) {
 			return requestBodyFilterForService(serviceName, Set.of(method), filter);
 		}
 
-		public Builder requestBodyFilterForService(String serviceName, MethodDescriptor<?, ?> method, Consumer<GrpcPayloadFilter.Builder> filter) {
+		public Builder requestBodyFilterForService(String serviceName, MethodDescriptor<?, ?> method, Consumer<GrpcBodyFilterDefinition.Builder> filter) {
 			return requestBodyFilterForService(serviceName, Set.of(method.getBareMethodName()), filter);
 		}
 
@@ -125,20 +126,21 @@ public class GrpcClientLoggingFilters {
 		 * @return this builder
 		 */
 
-		public Builder requestBodyFilterForService(String serviceName, Set<String> methods, Consumer<GrpcPayloadFilter.Builder> filter) {
+		public Builder requestBodyFilterForService(String serviceName, Set<String> methods, Consumer<GrpcBodyFilterDefinition.Builder> filter) {
 			filters.putRequestBodyFilter(serviceName, methods, toFilter(filter));
 			return this;
 		}
 
 		/**
 		 * Filter response bodies of all services, unless another response body filter is configured for the service or method.
-		 * Requires a payload converter which supports filtering, see {@linkplain GrpcPayloadJsonConverter#isFilteringSupported()}.
+		 * Performed by the payload converter or by the {@linkplain GrpcBodyFilter} of the {@linkplain GrpcLogFilter}, so one of
+		 * them must support it, see {@linkplain GrpcBodyFilter#supports(GrpcBodyFilterCapability)}.
 		 *
 		 * @param filter defines the filter, i.e. {@code filter -> filter.withAnonymizeKeys("password")}
 		 * @return this builder
 		 */
 
-		public Builder defaultResponseBodyFilter(Consumer<GrpcPayloadFilter.Builder> filter) {
+		public Builder defaultResponseBodyFilter(Consumer<GrpcBodyFilterDefinition.Builder> filter) {
 			filters.setDefaultResponseBodyFilter(toFilter(filter));
 			return this;
 		}
@@ -151,15 +153,15 @@ public class GrpcClientLoggingFilters {
 		 * @return this builder
 		 */
 
-		public Builder responseBodyFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> filter) {
+		public Builder responseBodyFilterForService(String serviceName, Consumer<GrpcBodyFilterDefinition.Builder> filter) {
 			return responseBodyFilterForService(serviceName, Collections.emptySet(), filter);
 		}
 
-		public Builder responseBodyFilterForService(String serviceName, String method, Consumer<GrpcPayloadFilter.Builder> filter) {
+		public Builder responseBodyFilterForService(String serviceName, String method, Consumer<GrpcBodyFilterDefinition.Builder> filter) {
 			return responseBodyFilterForService(serviceName, Set.of(method), filter);
 		}
 
-		public Builder responseBodyFilterForService(String serviceName, MethodDescriptor<?, ?> method, Consumer<GrpcPayloadFilter.Builder> filter) {
+		public Builder responseBodyFilterForService(String serviceName, MethodDescriptor<?, ?> method, Consumer<GrpcBodyFilterDefinition.Builder> filter) {
 			return responseBodyFilterForService(serviceName, Set.of(method.getBareMethodName()), filter);
 		}
 
@@ -173,13 +175,13 @@ public class GrpcClientLoggingFilters {
 		 * @return this builder
 		 */
 
-		public Builder responseBodyFilterForService(String serviceName, Set<String> methods, Consumer<GrpcPayloadFilter.Builder> filter) {
+		public Builder responseBodyFilterForService(String serviceName, Set<String> methods, Consumer<GrpcBodyFilterDefinition.Builder> filter) {
 			filters.putResponseBodyFilter(serviceName, methods, toFilter(filter));
 			return this;
 		}
 
-		private static GrpcPayloadFilter toFilter(Consumer<GrpcPayloadFilter.Builder> consumer) {
-			GrpcPayloadFilter.Builder builder = GrpcPayloadFilter.newBuilder();
+		private static GrpcBodyFilterDefinition toFilter(Consumer<GrpcBodyFilterDefinition.Builder> consumer) {
+			GrpcBodyFilterDefinition.Builder builder = GrpcBodyFilterDefinition.newBuilder();
 			consumer.accept(builder);
 			return builder.build();
 		}
@@ -265,7 +267,7 @@ public class GrpcClientLoggingFilters {
 		 * Build the filters.
 		 *
 		 * @return filters
-		 * @throws IllegalStateException if a body filter applies to logged bodies, but the payload converter does not support filtering
+		 * @throws IllegalStateException if filtering is defined for logged bodies, but not performed by the payload converter or body filter
 		 */
 
 		public GrpcClientLoggingFilters build() {

@@ -33,20 +33,19 @@ converter (`JsonFormat`). Use `payloadConverterForService(..)` or `defaultPayloa
 `GrpcClientLoggingFilters` to plug in your own `GrpcPayloadJsonConverter` per service and/or method.
 
 ### Request and response body filtering
-Converters which support filtering can anonymize, prune and truncate fields. The standard converter does not. Define the filters per
-service and/or method:
+Define filtering (anonymize, prune, max string length) per service and/or method. It is performed by the `GrpcBodyFilter` of the
+`GrpcLogFilter` or by the payload converter, whichever supports it (`supports(..)`); the included ones do not.
 
 ```java
 GrpcServerLoggingFilters.newBuilder()
-    .classicDefaultLogging()
-    .payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, myFilteringConverter)
+    .defaultFilter(GrpcLogFilter.newBuilder().withRequest().withResponse().withRequestBodyFilter(myBodyFilter).withResponseBodyFilter(myBodyFilter).build())
     .requestBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withAnonymizeKeys("message"))
     .responseBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), filter -> filter.withMaxStringLength(1024))
     .build();
 ```
 
-Converters and filters are resolved independently of the logging mode, the most specific first: method, service, then default.
-Building the filters fails if a body filter is configured for a converter which does not support filtering.
+Converters and definitions are resolved independently of the logging mode, the most specific first: method, service, then default.
+Building the filters fails if filtering is defined, but not supported by the converter or body filter.
 
 ## Example output
 

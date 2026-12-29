@@ -244,21 +244,28 @@ otherwise the `GrpcPayloadJsonMapper` bean is used. `grpc-status-details` are al
 A converter must be thread-safe and is responsible for limiting the size of the JSON. Implement `isDeferrable(..)` to let bodies be converted later, see the note above.
 
 #### Request and response body filtering
-Request and response bodies can be filtered if the converter supports it:
+Define how request and response bodies are filtered per service and/or method, independently of which steps are logged:
 
  * anonymize: keep the structure, but replace every scalar value
  * prune: replace the whole value
  * max string length: truncate long string values
 
-> [!NOTE]
-> The standard converter does not support filtering, so this requires your own converter.
+The filtering is performed by a `GrpcBodyFilter`, which gets the converted JSON, or by the payload converter, while converting. Each of them is
+asked whether it supports the kinds of filtering which are defined (`GrpcBodyFilterCapability`), the converter first.
 
-Configure the filters per service and/or method, independently of which steps are logged:
+> [!NOTE]
+> The included converter and body filters do not support this, so it requires your own `GrpcBodyFilter` or `GrpcPayloadJsonConverter`.
 
 ```java
+GrpcLogFilter classic = GrpcLogFilter.newBuilder()
+        .withRequest()
+        .withResponse()
+        .withRequestBodyFilter(new MyBodyFilter())
+        .withResponseBodyFilter(new MyBodyFilter())
+        .build();
+
 GrpcServerLoggingFilters.newBuilder()
-        .classicDefaultLogging()
-        .defaultPayloadConverter(new MyFilteringConverter())
+        .defaultFilter(classic)
         // all services; field names, at any depth
         .defaultRequestBodyFilter(filter -> filter.withAnonymizeKeys("password", "token"))
         // whole service; JSON paths
@@ -270,37 +277,42 @@ GrpcServerLoggingFilters.newBuilder()
         .build();
 ```
 
-The most specific filter applies: method, service, then default. Filters are not combined, so repeat what should still apply.
+The most specific definition applies: method, service, then default. Definitions are not combined, so repeat what should still apply.
+The body filter is part of the `GrpcLogFilter`, so logging modes like `fullLoggingForService(..)` do not have one; use `loggingForService(..)` instead.
 
-Building the logging filters throws an exception (so the application does not start) if a filter applies to logged bodies whose converter
-does not support filtering, so that they are never logged unfiltered. To support filtering, implement `isFilteringSupported()` and `withFilter(..)`:
+Building the logging filters throws an exception (so the application does not start) if filtering is defined for logged bodies, but not
+supported by the converter or body filter, so that they are never logged unfiltered.
+
+To perform the filtering in a body filter, implement `supports(..)` and `withDefinition(..)`; likewise for a converter:
 
 ```java
-public class MyFilteringConverter implements GrpcPayloadJsonConverter {
+public class MyBodyFilter implements GrpcBodyFilter {
 
-    private final GrpcPayloadFilter filter;
+    private final GrpcBodyFilterDefinition definition;
 
-    public MyFilteringConverter() {
-        this(GrpcPayloadFilter.NONE);
+    public MyBodyFilter() {
+        this(GrpcBodyFilterDefinition.NONE);
     }
 
-    private MyFilteringConverter(GrpcPayloadFilter filter) {
-        this.filter = filter;
-    }
-
-    @Override
-    public String convert(MessageOrBuilder message) throws IOException {
-        // write JSON, applying filter.getAnonymizePaths(), filter.getPrunePaths() and filter.getMaxStringLength()
+    private MyBodyFilter(GrpcBodyFilterDefinition definition) {
+        this.definition = definition;
     }
 
     @Override
-    public boolean isFilteringSupported() {
-        return true;
+    public boolean supports(GrpcBodyFilterCapability capability) {
+        return switch (capability) {
+            case ANONYMIZE, PRUNE, MAX_STRING_LENGTH -> true;
+        };
     }
 
     @Override
-    public GrpcPayloadJsonConverter withFilter(GrpcPayloadFilter filter) {
-        return new MyFilteringConverter(filter);
+    public GrpcBodyFilter withDefinition(GrpcBodyFilterDefinition definition) {
+        return new MyBodyFilter(definition);
+    }
+
+    @Override
+    public String filterBody(String body) {
+        // filter the JSON, using definition.getAnonymizePaths(), definition.getPrunePaths() and definition.getMaxStringLength()
     }
 }
 ```

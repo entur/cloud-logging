@@ -149,6 +149,18 @@ public class GrpcLogFilter {
         return new GrpcLogFilter(connect, disconnect, request, response, requestMetadataFilter, responseMetadataFilter, requestBodyFilter, responseBodyFilter, requestPayloadJsonMapper, responsePayloadJsonMapper);
     }
 
+    /**
+     * Copy this filter with other body filters.
+     *
+     * @param requestBodyFilter  request body filter
+     * @param responseBodyFilter response body filter
+     * @return new filter
+     */
+
+    public GrpcLogFilter withBodyFilters(GrpcBodyFilter requestBodyFilter, GrpcBodyFilter responseBodyFilter) {
+        return new GrpcLogFilter(connect, disconnect, request, response, requestMetadataFilter, responseMetadataFilter, requestBodyFilter, responseBodyFilter, requestPayloadJsonMapper, responsePayloadJsonMapper);
+    }
+
     public boolean isDisconnect() {
         return disconnect;
     }

@@ -8,7 +8,7 @@ import java.io.IOException;
 
 /**
  * Converts messages using the standard protobuf converter, like {@linkplain DefaultGrpcPayloadJsonMapper}: too large
- * messages are omitted. Does not support filtering.
+ * messages are omitted. Does not filter; that is left to the body filter.
  */
 
 public class JsonFormatGrpcPayloadJsonConverter implements GrpcPayloadJsonConverter {

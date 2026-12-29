@@ -4,12 +4,14 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
- * Defines how a request or response body is filtered. Applied by converters which support it, see
- * {@linkplain no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter#isFilteringSupported()}:
+ * Defines how a request or response body is filtered. Performed by the {@linkplain GrpcBodyFilter} or by the
+ * {@linkplain no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter}, whichever supports it:
  * <ul>
  *     <li>anonymize: keep the structure, but replace every scalar value with {@code "*"}</li>
  *     <li>prune: replace the whole value with {@code "[removed]"}</li>
@@ -22,9 +24,9 @@ import java.util.Objects;
  * {@linkplain GrpcClientLoggingFilters.Builder}.
  */
 
-public final class GrpcPayloadFilter {
+public final class GrpcBodyFilterDefinition {
 
-    public static final GrpcPayloadFilter NONE = newBuilder().build();
+    public static final GrpcBodyFilterDefinition NONE = newBuilder().build();
 
     public static Builder newBuilder() {
         return new Builder();
@@ -93,12 +95,12 @@ public final class GrpcPayloadFilter {
          * @throws IllegalArgumentException if the max string length is out of range
          */
 
-        public GrpcPayloadFilter build() {
+        public GrpcBodyFilterDefinition build() {
             if (maxStringLength < -1) {
                 throw new IllegalArgumentException("Expected -1 or a non-negative max string length, got " + maxStringLength);
             }
 
-            return new GrpcPayloadFilter(new ArrayList<>(anonymizePaths), new ArrayList<>(prunePaths), maxStringLength);
+            return new GrpcBodyFilterDefinition(new ArrayList<>(anonymizePaths), new ArrayList<>(prunePaths), maxStringLength);
         }
     }
 
@@ -106,7 +108,7 @@ public final class GrpcPayloadFilter {
     private final List<String> prunePaths;
     private final int maxStringLength;
 
-    private GrpcPayloadFilter(List<String> anonymizePaths, List<String> prunePaths, int maxStringLength) {
+    private GrpcBodyFilterDefinition(List<String> anonymizePaths, List<String> prunePaths, int maxStringLength) {
         this.anonymizePaths = Collections.unmodifiableList(anonymizePaths);
         this.prunePaths = Collections.unmodifiableList(prunePaths);
         this.maxStringLength = maxStringLength;
@@ -124,6 +126,24 @@ public final class GrpcPayloadFilter {
         return maxStringLength;
     }
 
+    /**
+     * @return the kinds of filtering in this definition
+     */
+
+    public Set<GrpcBodyFilterCapability> getCapabilities() {
+        Set<GrpcBodyFilterCapability> capabilities = EnumSet.noneOf(GrpcBodyFilterCapability.class);
+        if (!anonymizePaths.isEmpty()) {
+            capabilities.add(GrpcBodyFilterCapability.ANONYMIZE);
+        }
+        if (!prunePaths.isEmpty()) {
+            capabilities.add(GrpcBodyFilterCapability.PRUNE);
+        }
+        if (maxStringLength != -1) {
+            capabilities.add(GrpcBodyFilterCapability.MAX_STRING_LENGTH);
+        }
+        return capabilities;
+    }
+
     public boolean isNone() {
         return anonymizePaths.isEmpty() && prunePaths.isEmpty() && maxStringLength == -1;
     }
@@ -133,10 +153,10 @@ public final class GrpcPayloadFilter {
         if (this == o) {
             return true;
         }
-        if (!(o instanceof GrpcPayloadFilter)) {
+        if (!(o instanceof GrpcBodyFilterDefinition)) {
             return false;
         }
-        GrpcPayloadFilter that = (GrpcPayloadFilter) o;
+        GrpcBodyFilterDefinition that = (GrpcBodyFilterDefinition) o;
         return maxStringLength == that.maxStringLength && anonymizePaths.equals(that.anonymizePaths) && prunePaths.equals(that.prunePaths);
     }
 
@@ -147,6 +167,6 @@ public final class GrpcPayloadFilter {
 
     @Override
     public String toString() {
-        return "GrpcPayloadFilter{anonymizePaths=" + anonymizePaths + ", prunePaths=" + prunePaths + ", maxStringLength=" + maxStringLength + "}";
+        return "GrpcBodyFilterDefinition{anonymizePaths=" + anonymizePaths + ", prunePaths=" + prunePaths + ", maxStringLength=" + maxStringLength + "}";
     }
 }
