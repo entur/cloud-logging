@@ -264,6 +264,8 @@ To choose the implementation yourself, configure a `GrpcPayloadJsonConverterFact
 .payloadConverterFactoryForService(DocumentServiceGrpc.SERVICE_NAME, definition -> new MyFilteringConverter(definition))
 ```
 
+Use `requestPayloadConverterFactoryForService(..)` or `responsePayloadConverterFactoryForService(..)` for only one of the directions.
+
 The factory is also used for bodies without a filter. Whether its converters perform the filtering is not checked, so
 throw an exception for definitions which are not supported.
 

@@ -42,7 +42,7 @@ GrpcServerLoggingFilters.newBuilder()
 ```
 
 This requires a `GrpcPayloadJsonConverterProvider` (found using `ServiceLoader`, none is included yet) which supports the filter, otherwise building the
-filters fails. Or use `payloadConverterFactoryForService(..)` to plug in your own `GrpcPayloadJsonConverterFactory`, which returns a converter for a filter definition.
+filters fails. Or use `payloadConverterFactoryForService(..)` to plug in your own `GrpcPayloadJsonConverterFactory`, which returns a converter for a filter definition (or `requestPayloadConverterFactoryForService(..)` / `responsePayloadConverterFactoryForService(..)` for one direction).
 Larger bodies than the max body size (200 KiB by default) are omitted, see `maxBodySize(..)` and `filter.withMaxBodySize(..)`.
 
 Filters and factories are resolved independently of the logging mode, the most specific first: method, service, then default.

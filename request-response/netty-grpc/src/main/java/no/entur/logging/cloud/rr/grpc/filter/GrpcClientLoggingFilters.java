@@ -185,7 +185,7 @@ public class GrpcClientLoggingFilters {
 		}
 
 		/**
-		 * Set the factory which creates payload converters for all services, unless another factory is configured for the service or method.
+		 * Set the factory which creates request and response payload converters for all services, unless another factory is configured for the service or method.
 		 * Without a factory, bodies without a filter are converted by the converter of the logging interceptor, i.e. the
 		 * {@linkplain GrpcPayloadJsonConverter} bean, and other bodies using the available {@linkplain GrpcPayloadJsonConverterProvider}s.
 		 *
@@ -194,7 +194,8 @@ public class GrpcClientLoggingFilters {
 		 */
 
 		public Builder defaultPayloadConverterFactory(GrpcPayloadJsonConverterFactory factory) {
-			filters.setDefaultPayloadConverterFactory(factory);
+			filters.setDefaultRequestPayloadConverterFactory(factory);
+			filters.setDefaultResponsePayloadConverterFactory(factory);
 			return this;
 		}
 
@@ -211,7 +212,7 @@ public class GrpcClientLoggingFilters {
 		}
 
 		/**
-		 * Set the factory which creates payload converters for a service or some of its methods, independently of the logging and filters
+		 * Set the factory which creates request and response payload converters for a service or some of its methods, independently of the logging and filters
 		 * configured for them. Also used if no filter is configured. The most specific factory applies: method, service, then default.
 		 *
 		 * @param serviceName service name
@@ -221,7 +222,88 @@ public class GrpcClientLoggingFilters {
 		 */
 
 		public Builder payloadConverterFactoryForService(String serviceName, Set<String> methods, GrpcPayloadJsonConverterFactory factory) {
-			filters.putPayloadConverterFactory(serviceName, methods, factory);
+			filters.putRequestPayloadConverterFactory(serviceName, methods, factory);
+			filters.putResponsePayloadConverterFactory(serviceName, methods, factory);
+			return this;
+		}
+
+		/**
+		 * Set the factory which creates request payload converters for all services, unless another factory is configured for the service or method.
+		 * See {@linkplain #defaultPayloadConverterFactory(GrpcPayloadJsonConverterFactory)}.
+		 *
+		 * @param factory creates a converter from a filter definition
+		 * @return this builder
+		 */
+
+		public Builder defaultRequestPayloadConverterFactory(GrpcPayloadJsonConverterFactory factory) {
+			filters.setDefaultRequestPayloadConverterFactory(factory);
+			return this;
+		}
+
+		public Builder requestPayloadConverterFactoryForService(String serviceName, GrpcPayloadJsonConverterFactory factory) {
+			return requestPayloadConverterFactoryForService(serviceName, Collections.emptySet(), factory);
+		}
+
+		public Builder requestPayloadConverterFactoryForService(String serviceName, String method, GrpcPayloadJsonConverterFactory factory) {
+			return requestPayloadConverterFactoryForService(serviceName, Set.of(method), factory);
+		}
+
+		public Builder requestPayloadConverterFactoryForService(String serviceName, MethodDescriptor<?, ?> method, GrpcPayloadJsonConverterFactory factory) {
+			return requestPayloadConverterFactoryForService(serviceName, Set.of(method.getBareMethodName()), factory);
+		}
+
+		/**
+		 * Set the factory which creates request payload converters for a service or some of its methods, independently of the logging and filters
+		 * configured for them. Also used if no filter is configured. The most specific factory applies: method, service, then default.
+		 *
+		 * @param serviceName service name
+		 * @param methods method names, or empty for the whole service
+		 * @param factory creates a converter from a filter definition
+		 * @return this builder
+		 */
+
+		public Builder requestPayloadConverterFactoryForService(String serviceName, Set<String> methods, GrpcPayloadJsonConverterFactory factory) {
+			filters.putRequestPayloadConverterFactory(serviceName, methods, factory);
+			return this;
+		}
+
+		/**
+		 * Set the factory which creates response payload converters for all services, unless another factory is configured for the service or method.
+		 * See {@linkplain #defaultPayloadConverterFactory(GrpcPayloadJsonConverterFactory)}.
+		 *
+		 * @param factory creates a converter from a filter definition
+		 * @return this builder
+		 */
+
+		public Builder defaultResponsePayloadConverterFactory(GrpcPayloadJsonConverterFactory factory) {
+			filters.setDefaultResponsePayloadConverterFactory(factory);
+			return this;
+		}
+
+		public Builder responsePayloadConverterFactoryForService(String serviceName, GrpcPayloadJsonConverterFactory factory) {
+			return responsePayloadConverterFactoryForService(serviceName, Collections.emptySet(), factory);
+		}
+
+		public Builder responsePayloadConverterFactoryForService(String serviceName, String method, GrpcPayloadJsonConverterFactory factory) {
+			return responsePayloadConverterFactoryForService(serviceName, Set.of(method), factory);
+		}
+
+		public Builder responsePayloadConverterFactoryForService(String serviceName, MethodDescriptor<?, ?> method, GrpcPayloadJsonConverterFactory factory) {
+			return responsePayloadConverterFactoryForService(serviceName, Set.of(method.getBareMethodName()), factory);
+		}
+
+		/**
+		 * Set the factory which creates response payload converters for a service or some of its methods, independently of the logging and filters
+		 * configured for them. Also used if no filter is configured. The most specific factory applies: method, service, then default.
+		 *
+		 * @param serviceName service name
+		 * @param methods method names, or empty for the whole service
+		 * @param factory creates a converter from a filter definition
+		 * @return this builder
+		 */
+
+		public Builder responsePayloadConverterFactoryForService(String serviceName, Set<String> methods, GrpcPayloadJsonConverterFactory factory) {
+			filters.putResponsePayloadConverterFactory(serviceName, methods, factory);
 			return this;
 		}
 

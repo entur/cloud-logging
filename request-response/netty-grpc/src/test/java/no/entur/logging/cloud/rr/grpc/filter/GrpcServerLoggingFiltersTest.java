@@ -80,6 +80,42 @@ public class GrpcServerLoggingFiltersTest {
     }
 
     @Test
+    public void testRequestAndResponsePayloadConverterFactories() {
+        GrpcServerLoggingFilters filters = GrpcServerLoggingFilters.newBuilder()
+                .classicDefaultLogging()
+                .defaultRequestPayloadConverterFactory(describe("default request"))
+                .defaultResponsePayloadConverterFactory(describe("default response"))
+                .requestPayloadConverterFactoryForService("a", describe("service request"))
+                .responsePayloadConverterFactoryForService("a", "method", describe("method response"))
+                .requestPayloadConverterFactoryForService("b", GreetingServiceGrpc.getGreeting1Method(), describe("greeting1 request"))
+                .responsePayloadConverterFactoryForService("b", Set.of("x"), describe("x response"))
+                // replaces one of them
+                .payloadConverterFactoryForService("c", describe("both"))
+                .responsePayloadConverterFactoryForService("c", describe("service response"))
+                .build();
+
+        assertPayloads(filters.getFilter("other", "method"), "default request[]", "default response[]");
+        assertPayloads(filters.getFilter("a", "other"), "service request[]", "default response[]");
+        assertPayloads(filters.getFilter("a", "method"), "service request[]", "method response[]");
+        assertPayloads(filters.getFilter("b", greeting1), "greeting1 request[]", "default response[]");
+        assertPayloads(filters.getFilter("b", "x"), "default request[]", "x response[]");
+        assertPayloads(filters.getFilter("c", "method"), "both[]", "service response[]");
+    }
+
+    @Test
+    public void testRequestPayloadConverterFactoryDoesNotAffectResponses() {
+        GrpcServerLoggingFilters filters = GrpcServerLoggingFilters.newBuilder()
+                .classicDefaultLogging()
+                .requestPayloadConverterFactoryForService("a", "method", describe("request"))
+                .build();
+
+        GrpcLogFilter filter = filters.getFilter("a", "method");
+        assertThat(getBody(filter.getRequestPayloadConverter())).isEqualTo("request[]");
+        // i.e. the converter of the interceptor
+        assertThat(filter.getResponsePayloadConverter()).isNull();
+    }
+
+    @Test
     public void testConvertersAreShared() {
         GrpcServerLoggingFilters filters = GrpcServerLoggingFilters.newBuilder()
                 .classicDefaultLogging()
@@ -138,6 +174,10 @@ public class GrpcServerLoggingFiltersTest {
 
         assertThrows(NullPointerException.class, () -> builder.defaultPayloadConverterFactory(null));
         assertThrows(NullPointerException.class, () -> builder.payloadConverterFactoryForService("a", "method", null));
+        assertThrows(NullPointerException.class, () -> builder.defaultRequestPayloadConverterFactory(null));
+        assertThrows(NullPointerException.class, () -> builder.defaultResponsePayloadConverterFactory(null));
+        assertThrows(NullPointerException.class, () -> builder.requestPayloadConverterFactoryForService("a", "method", null));
+        assertThrows(NullPointerException.class, () -> builder.responsePayloadConverterFactoryForService("a", "method", null));
 
         builder.defaultPayloadConverterFactory(definition -> null);
         assertThrows(NullPointerException.class, builder::build);

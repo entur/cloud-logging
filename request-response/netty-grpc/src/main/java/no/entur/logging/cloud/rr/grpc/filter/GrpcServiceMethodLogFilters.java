@@ -67,7 +67,8 @@ class GrpcServiceMethodLogFilters {
     private final Values<GrpcLogFilter> logFilters = new Values<>();
     private final Values<GrpcPayloadFilterDefinition> requestPayloadFilters = new Values<>();
     private final Values<GrpcPayloadFilterDefinition> responsePayloadFilters = new Values<>();
-    private final Values<GrpcPayloadJsonConverterFactory> payloadConverterFactories = new Values<>();
+    private final Values<GrpcPayloadJsonConverterFactory> requestPayloadConverterFactories = new Values<>();
+    private final Values<GrpcPayloadJsonConverterFactory> responsePayloadConverterFactories = new Values<>();
 
     private record ConverterKey(GrpcPayloadJsonConverterFactory factory, GrpcPayloadFilterDefinition definition) {
     }
@@ -121,12 +122,20 @@ class GrpcServiceMethodLogFilters {
 
     // factories might be responsible for filtering sensitive data, so never silently fall back to another one for null
 
-    void setDefaultPayloadConverterFactory(GrpcPayloadJsonConverterFactory factory) {
-        payloadConverterFactories.defaultValue = Objects.requireNonNull(factory, "Expected factory");
+    void setDefaultRequestPayloadConverterFactory(GrpcPayloadJsonConverterFactory factory) {
+        requestPayloadConverterFactories.defaultValue = Objects.requireNonNull(factory, "Expected factory");
     }
 
-    void putPayloadConverterFactory(String serviceName, Set<String> methodNames, GrpcPayloadJsonConverterFactory factory) {
-        payloadConverterFactories.put(serviceName, methodNames, Objects.requireNonNull(factory, "Expected factory"));
+    void setDefaultResponsePayloadConverterFactory(GrpcPayloadJsonConverterFactory factory) {
+        responsePayloadConverterFactories.defaultValue = Objects.requireNonNull(factory, "Expected factory");
+    }
+
+    void putRequestPayloadConverterFactory(String serviceName, Set<String> methodNames, GrpcPayloadJsonConverterFactory factory) {
+        requestPayloadConverterFactories.put(serviceName, methodNames, Objects.requireNonNull(factory, "Expected factory"));
+    }
+
+    void putResponsePayloadConverterFactory(String serviceName, Set<String> methodNames, GrpcPayloadJsonConverterFactory factory) {
+        responsePayloadConverterFactories.put(serviceName, methodNames, Objects.requireNonNull(factory, "Expected factory"));
     }
 
     /**
@@ -140,9 +149,8 @@ class GrpcServiceMethodLogFilters {
         GrpcLogFilter logFilter = logFilters.get(serviceName, methodName);
 
         // bodies which are not logged do not need a converter
-        GrpcPayloadJsonConverterFactory factory = payloadConverterFactories.get(serviceName, methodName);
-        GrpcPayloadJsonConverter requestConverter = logFilter.isRequest() ? createConverter(factory, requestPayloadFilters.get(serviceName, methodName)) : null;
-        GrpcPayloadJsonConverter responseConverter = logFilter.isResponse() ? createConverter(factory, responsePayloadFilters.get(serviceName, methodName)) : null;
+        GrpcPayloadJsonConverter requestConverter = logFilter.isRequest() ? createConverter(requestPayloadConverterFactories.get(serviceName, methodName), requestPayloadFilters.get(serviceName, methodName)) : null;
+        GrpcPayloadJsonConverter responseConverter = logFilter.isResponse() ? createConverter(responsePayloadConverterFactories.get(serviceName, methodName), responsePayloadFilters.get(serviceName, methodName)) : null;
 
         if (requestConverter == null && responseConverter == null) {
             return logFilter;
@@ -176,7 +184,8 @@ class GrpcServiceMethodLogFilters {
         logFilters.addNames(names);
         requestPayloadFilters.addNames(names);
         responsePayloadFilters.addNames(names);
-        payloadConverterFactories.addNames(names);
+        requestPayloadConverterFactories.addNames(names);
+        responsePayloadConverterFactories.addNames(names);
         return names;
     }
 }
