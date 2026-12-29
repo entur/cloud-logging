@@ -1,5 +1,7 @@
 package no.entur.logging.cloud.rr.grpc.filter;
 
+import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonMapper;
+
 public class GrpcLogFilter {
 
     public static GrpcLogFilter FULL = GrpcLogFilter.newBuilder()
@@ -117,13 +119,13 @@ public class GrpcLogFilter {
     protected final GrpcPayloadFilter requestPayloadFilter;
     protected final GrpcPayloadFilter responsePayloadFilter;
 
-    protected final GrpcPayloadConverter payloadConverter;
+    protected final GrpcPayloadJsonMapper payloadJsonMapper;
 
     public GrpcLogFilter(boolean connect, boolean disconnect, boolean request, boolean response, GrpcMetadataFilter requestMetadataFilter, GrpcMetadataFilter responseMetadataFilter, GrpcBodyFilter requestBodyFilter, GrpcBodyFilter responseBodyFilter) {
-        this(connect, disconnect, request, response, requestMetadataFilter, responseMetadataFilter, requestBodyFilter, responseBodyFilter, GrpcPayloadFilter.NONE, GrpcPayloadFilter.NONE, GrpcPayloadConverter.JSON_FORMAT);
+        this(connect, disconnect, request, response, requestMetadataFilter, responseMetadataFilter, requestBodyFilter, responseBodyFilter, GrpcPayloadFilter.NONE, GrpcPayloadFilter.NONE, null);
     }
 
-    public GrpcLogFilter(boolean connect, boolean disconnect, boolean request, boolean response, GrpcMetadataFilter requestMetadataFilter, GrpcMetadataFilter responseMetadataFilter, GrpcBodyFilter requestBodyFilter, GrpcBodyFilter responseBodyFilter, GrpcPayloadFilter requestPayloadFilter, GrpcPayloadFilter responsePayloadFilter, GrpcPayloadConverter payloadConverter) {
+    public GrpcLogFilter(boolean connect, boolean disconnect, boolean request, boolean response, GrpcMetadataFilter requestMetadataFilter, GrpcMetadataFilter responseMetadataFilter, GrpcBodyFilter requestBodyFilter, GrpcBodyFilter responseBodyFilter, GrpcPayloadFilter requestPayloadFilter, GrpcPayloadFilter responsePayloadFilter, GrpcPayloadJsonMapper payloadJsonMapper) {
         this.connect = connect;
         this.disconnect = disconnect;
         this.request = request;
@@ -134,7 +136,7 @@ public class GrpcLogFilter {
         this.responseBodyFilter = responseBodyFilter;
         this.requestPayloadFilter = requestPayloadFilter;
         this.responsePayloadFilter = responsePayloadFilter;
-        this.payloadConverter = payloadConverter;
+        this.payloadJsonMapper = payloadJsonMapper;
     }
 
     /**
@@ -149,21 +151,21 @@ public class GrpcLogFilter {
         if (this.requestPayloadFilter.equals(requestPayloadFilter) && this.responsePayloadFilter.equals(responsePayloadFilter)) {
             return this;
         }
-        return new GrpcLogFilter(connect, disconnect, request, response, requestMetadataFilter, responseMetadataFilter, requestBodyFilter, responseBodyFilter, requestPayloadFilter, responsePayloadFilter, payloadConverter);
+        return new GrpcLogFilter(connect, disconnect, request, response, requestMetadataFilter, responseMetadataFilter, requestBodyFilter, responseBodyFilter, requestPayloadFilter, responsePayloadFilter, payloadJsonMapper);
     }
 
     /**
-     * Copy this filter with another payload converter.
+     * Copy this filter with another payload mapper.
      *
-     * @param payloadConverter protobuf to JSON converter
-     * @return new filter, or this if the payload converter is the same
+     * @param payloadJsonMapper message to JSON mapper, or null for the mapper of the logging interceptor
+     * @return new filter, or this if the mapper is the same
      */
 
-    public GrpcLogFilter withPayloadConverter(GrpcPayloadConverter payloadConverter) {
-        if (this.payloadConverter == payloadConverter) {
+    public GrpcLogFilter withPayloadJsonMapper(GrpcPayloadJsonMapper payloadJsonMapper) {
+        if (this.payloadJsonMapper == payloadJsonMapper) {
             return this;
         }
-        return new GrpcLogFilter(connect, disconnect, request, response, requestMetadataFilter, responseMetadataFilter, requestBodyFilter, responseBodyFilter, requestPayloadFilter, responsePayloadFilter, payloadConverter);
+        return new GrpcLogFilter(connect, disconnect, request, response, requestMetadataFilter, responseMetadataFilter, requestBodyFilter, responseBodyFilter, requestPayloadFilter, responsePayloadFilter, payloadJsonMapper);
     }
 
     public boolean isDisconnect() {
@@ -210,7 +212,13 @@ public class GrpcLogFilter {
         return responsePayloadFilter;
     }
 
-    public GrpcPayloadConverter getPayloadConverter() {
-        return payloadConverter;
+    /**
+     * Get the payload mapper.
+     *
+     * @return message to JSON mapper, or null for the mapper of the logging interceptor
+     */
+
+    public GrpcPayloadJsonMapper getPayloadJsonMapper() {
+        return payloadJsonMapper;
     }
 }

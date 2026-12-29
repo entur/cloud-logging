@@ -6,7 +6,6 @@ import io.grpc.ServerInterceptors;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcClientLoggingFilters;
-import no.entur.logging.cloud.rr.grpc.filter.GrpcPayloadConverter;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcPayloadFilter;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters;
 import no.entur.logging.cloud.rr.grpc.mapper.DefaultMetadataJsonMapper;
@@ -15,7 +14,6 @@ import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.ProtobufJsonWriterFactory;
 import no.entur.logging.cloud.rr.grpc.mapper.ProtobufJsonWriterGrpcPayloadJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.ProtobufJsonWriterStatusMapper;
-import no.entur.logging.cloud.rr.grpc.mapper.SelectableGrpcPayloadJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.TranscodingProtobufJsonWriterFactory;
 import no.entur.logging.cloud.rr.grpc.mapper.TypeRegistryFactory;
 import no.entur.logging.cloud.rr.grpc.message.GrpcConnect;
@@ -35,7 +33,7 @@ import java.util.stream.Collectors;
 import static com.google.common.truth.Truth.assertThat;
 
 /**
- * Payload converters and filters per method, for both the server and the client interceptor.
+ * Payload mappers and filters per method, for both the server and the client interceptor.
  */
 
 public class GrpcPayloadFilterLoggingTest {
@@ -79,13 +77,11 @@ public class GrpcPayloadFilterLoggingTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    public void testPayloadConverterAndFilterPerMethod(boolean deferredBodyMapping) throws Exception {
+    public void testPayloadJsonMapperAndFilterPerMethod(boolean deferredBodyMapping) throws Exception {
         ProtobufJsonWriterFactory factory = new TranscodingProtobufJsonWriterFactory(TypeRegistryFactory.createDefaultTypeRegistry(), 1024);
-        // greeting1 is converted by protobuf-to-json, and the other methods by the standard converter
-        GrpcPayloadJsonMapper payloadJsonMapper = new SelectableGrpcPayloadJsonMapper(
-                (m, filter) -> "\"standard\"",
-                new ProtobufJsonWriterGrpcPayloadJsonMapper(factory, 512)
-        );
+        // greeting1 uses its own mapper, and the other methods the mapper of the interceptors
+        GrpcPayloadJsonMapper payloadJsonMapper = (m, filter) -> "\"standard\"";
+        GrpcPayloadJsonMapper greeting1Mapper = new ProtobufJsonWriterGrpcPayloadJsonMapper(factory, 512);
         GrpcMetadataJsonMapper metadataJsonMapper = new DefaultMetadataJsonMapper(new ProtobufJsonWriterStatusMapper(factory.create(GrpcPayloadFilter.NONE)), new HashMap<>());
 
         GrpcPayloadFilter anonymize = GrpcPayloadFilter.newBuilder().withAnonymizeKeys("message").build();
@@ -99,7 +95,7 @@ public class GrpcPayloadFilterLoggingTest {
                 .withDeferredBodyMapping(deferredBodyMapping)
                 .withFilters(GrpcServerLoggingFilters.newBuilder()
                         .classicDefaultLogging()
-                        .payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GrpcPayloadConverter.PROTOBUF_TO_JSON, GreetingServiceGrpc.getGreeting1Method())
+                        .payloadJsonMapperForService(GreetingServiceGrpc.SERVICE_NAME, greeting1Mapper, GreetingServiceGrpc.getGreeting1Method())
                         .payloadFilterForService(GreetingServiceGrpc.SERVICE_NAME, anonymize, GreetingServiceGrpc.getGreeting1Method())
                         .build())
                 .build();
@@ -112,7 +108,7 @@ public class GrpcPayloadFilterLoggingTest {
                 .withDeferredBodyMapping(deferredBodyMapping)
                 .withFilters(GrpcClientLoggingFilters.newBuilder()
                         .classicDefaultLogging()
-                        .payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GrpcPayloadConverter.PROTOBUF_TO_JSON, GreetingServiceGrpc.getGreeting1Method())
+                        .payloadJsonMapperForService(GreetingServiceGrpc.SERVICE_NAME, greeting1Mapper, GreetingServiceGrpc.getGreeting1Method())
                         .payloadFilterForService(GreetingServiceGrpc.SERVICE_NAME, prune, GreetingServiceGrpc.getGreeting1Method())
                         .build())
                 .build();

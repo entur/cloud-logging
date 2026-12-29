@@ -84,6 +84,11 @@ public class ProtobufJsonWriterGrpcPayloadJsonMapper implements GrpcPayloadJsonM
     }
 
     @Override
+    public boolean isPayloadFilterSupported() {
+        return true;
+    }
+
+    @Override
     public boolean isDeferrable(MessageOrBuilder m) {
         // the JSON of large messages is truncated, so map them right away and release them, rather than retaining them.
         // Messages of unknown size (not AbstractMessage) cannot be bounded, so map those right away too.

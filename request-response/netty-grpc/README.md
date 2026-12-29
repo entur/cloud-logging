@@ -27,25 +27,25 @@ The (per-path) supported logging modes are
 The only built-in path matcher is a prefix matcher, supply a custom `GrpcLogFilterPathMatcher` for more advanced
 matching, i.e. using Spring's Antmatcher.
 
-### Payload converter
-Payloads are converted to JSON using the standard protobuf converter (`JsonFormat`) by default. Use
-`payloadConverterForService(..)` or `defaultPayloadConverter(..)` on `GrpcServerLoggingFilters` / `GrpcClientLoggingFilters`
-to select [protobuf-to-json](https://github.com/entur/protobuf-to-json) (`GrpcPayloadConverter.PROTOBUF_TO_JSON`) per service
-and/or method. This requires a `SelectableGrpcPayloadJsonMapper`, which the Spring Boot autoconfiguration provides.
+### Payload mapper
+Payloads are converted to JSON by the `GrpcPayloadJsonMapper` of the interceptor, normally `DefaultGrpcPayloadJsonMapper`, which uses
+the standard protobuf converter (`JsonFormat`). Use `payloadJsonMapperForService(..)` or `defaultPayloadJsonMapper(..)` on
+`GrpcServerLoggingFilters` / `GrpcClientLoggingFilters` to plug in another implementation per service and/or method, i.e. your own or
+`ProtobufJsonWriterGrpcPayloadJsonMapper`, which uses [protobuf-to-json](https://github.com/entur/protobuf-to-json).
 
 ### Payload filtering
-The `PROTOBUF_TO_JSON` converter can anonymize, prune and truncate fields while writing. Configure a
+`ProtobufJsonWriterGrpcPayloadJsonMapper` can anonymize, prune and truncate fields while writing. Configure a
 `GrpcPayloadFilter` per service and/or method using `GrpcServerLoggingFilters` / `GrpcClientLoggingFilters`:
 
 ```java
 GrpcServerLoggingFilters.newBuilder()
     .classicDefaultLogging()
-    .payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GrpcPayloadConverter.PROTOBUF_TO_JSON)
+    .payloadJsonMapperForService(GreetingServiceGrpc.SERVICE_NAME, protobufToJsonMapper)
     .payloadFilterForService(GreetingServiceGrpc.SERVICE_NAME, GrpcPayloadFilter.newBuilder().withAnonymizeKeys("message").build(), GreetingServiceGrpc.getGreeting1Method())
     .build();
 ```
 
-Payload filters and converters are resolved independently of the logging mode, the most specific first: method, service, then default.
+Payload filters and mappers are resolved independently of the logging mode, the most specific first: method, service, then default.
 
 ## Example output
 

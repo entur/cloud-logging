@@ -3,11 +3,14 @@ package no.entur.logging.cloud.rr.grpc.mapper;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.MessageOrBuilder;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilter;
-import no.entur.logging.cloud.rr.grpc.filter.GrpcPayloadConverter;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcPayloadFilter;
 
 /**
  * Maps gRPC message bodies to JSON.
+ * <br><br>
+ * Implementations can be configured per service and/or method, see {@code payloadJsonMapperForService(..)} in
+ * {@linkplain no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters.Builder} and
+ * {@linkplain no.entur.logging.cloud.rr.grpc.filter.GrpcClientLoggingFilters.Builder}.
  * <br><br>
  * If body mapping is deferred (with on-demand logging, or with
  * {@code entur.logging.request-response.grpc.defer-body-mapping-to-encoder}), this might run on another thread than the
@@ -34,7 +37,7 @@ public interface GrpcPayloadJsonMapper {
      * Map gRPC message to a (JSON-serializable) Object, filtering the payload while writing it.
      * <br><br>
      * The default implementation only supports {@linkplain GrpcPayloadFilter#NONE}, and fails for other payload filters,
-     * so that payloads are never logged unfiltered.
+     * so that payloads are never logged unfiltered. Override {@linkplain #isPayloadFilterSupported()} too when overriding this method.
      *
      * @param m message
      * @param payloadFilter filter applied while writing the message as JSON
@@ -50,17 +53,14 @@ public interface GrpcPayloadJsonMapper {
     }
 
     /**
-     * Get the mapper for a converter, as configured per service and/or method.
-     * <br><br>
-     * The default implementation returns this mapper, i.e. a custom mapper is used regardless of the configured converter.
-     * A mapper which wraps another mapper should wrap the result of invoking this method on that mapper.
+     * Check whether this mapper applies payload filters, see {@linkplain #map(MessageOrBuilder, GrpcPayloadFilter, GrpcBodyFilter)}.
+     * The logging interceptors cannot be created if a payload filter is configured for a mapper which does not support it.
      *
-     * @param converter converter
-     * @return mapper which uses the converter
+     * @return true if payload filters are supported
      */
 
-    default GrpcPayloadJsonMapper forConverter(GrpcPayloadConverter converter) {
-        return this;
+    default boolean isPayloadFilterSupported() {
+        return false;
     }
 
     /**

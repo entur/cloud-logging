@@ -1,15 +1,17 @@
 package no.entur.logging.cloud.rr.grpc.filter;
 
+import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonMapper;
+
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
 /**
- * Log filters, payload filters and payload converters per service and per method, for the server and client logging filters builders.
+ * Log filters, payload filters and payload mappers per service and per method, for the server and client logging filters builders.
  * <br><br>
  * These are resolved independently, the most specific first: method, service, then default.
- * Payload filters and converters configured here take precedence over those of the log filters.
+ * Payload filters and mappers configured here take precedence over those of the log filters.
  */
 
 class GrpcServiceMethodLogFilters {
@@ -63,7 +65,7 @@ class GrpcServiceMethodLogFilters {
     private final Values<GrpcLogFilter> logFilters = new Values<>();
     private final Values<GrpcPayloadFilter> requestPayloadFilters = new Values<>();
     private final Values<GrpcPayloadFilter> responsePayloadFilters = new Values<>();
-    private final Values<GrpcPayloadConverter> payloadConverters = new Values<>();
+    private final Values<GrpcPayloadJsonMapper> payloadJsonMappers = new Values<>();
 
     void setDefaultLogFilter(GrpcLogFilter filter) {
         logFilters.defaultValue = filter;
@@ -83,18 +85,18 @@ class GrpcServiceMethodLogFilters {
         responsePayloadFilters.defaultValue = responseFilter;
     }
 
-    void setDefaultPayloadConverter(GrpcPayloadConverter converter) {
-        payloadConverters.defaultValue = converter;
+    void setDefaultPayloadJsonMapper(GrpcPayloadJsonMapper mapper) {
+        payloadJsonMappers.defaultValue = mapper;
     }
 
     /**
      * @param serviceName service name
      * @param methodNames method names, or empty for the whole service
-     * @param converter   payload converter
+     * @param mapper      message to JSON mapper, or null to fall back to the service (or default) mapper
      */
 
-    void putPayloadConverter(String serviceName, Set<String> methodNames, GrpcPayloadConverter converter) {
-        payloadConverters.put(serviceName, methodNames, converter);
+    void putPayloadJsonMapper(String serviceName, Set<String> methodNames, GrpcPayloadJsonMapper mapper) {
+        payloadJsonMappers.put(serviceName, methodNames, mapper);
     }
 
     void putLogFilter(String serviceName, Set<String> methodNames, GrpcLogFilter filter) {
@@ -120,8 +122,7 @@ class GrpcServiceMethodLogFilters {
     /**
      * @param serviceName service name, or null for the default
      * @param methodName  method name, or null for the service
-     * @return the log filter, with payload filters and payload converter
-     * @throws IllegalStateException if payloads are to be filtered, but the payload converter does not support it
+     * @return the log filter, with payload filters and payload mapper
      */
 
     GrpcLogFilter resolve(String serviceName, String methodName) {
@@ -135,29 +136,35 @@ class GrpcServiceMethodLogFilters {
         if (responsePayloadFilter == null) {
             responsePayloadFilter = logFilter.getResponsePayloadFilter();
         }
-        GrpcPayloadConverter payloadConverter = payloadConverters.get(serviceName, methodName);
-        if (payloadConverter == null) {
-            payloadConverter = logFilter.getPayloadConverter();
+        GrpcPayloadJsonMapper payloadJsonMapper = payloadJsonMappers.get(serviceName, methodName);
+        if (payloadJsonMapper == null) {
+            payloadJsonMapper = logFilter.getPayloadJsonMapper();
         }
 
-        GrpcLogFilter result = logFilter
+        return logFilter
                 .withPayloadFilters(requestPayloadFilter, responsePayloadFilter)
-                .withPayloadConverter(payloadConverter);
-        validate(result, serviceName, methodName);
-        return result;
+                .withPayloadJsonMapper(payloadJsonMapper);
+
     }
 
     /**
-     * Fail when configured, rather than for each logged payload.
+     * Fail up front, rather than for each logged payload, if payloads are to be filtered but the mapper does not support it.
+     *
+     * @param filter        resolved log filter
+     * @param serviceName   service name, or null for the default
+     * @param methodName    method name, or null for the service
+     * @param defaultMapper mapper for log filters without a mapper
+     * @throws IllegalStateException if the mapper does not support payload filters
      */
 
-    private static void validate(GrpcLogFilter filter, String serviceName, String methodName) {
-        if (filter.getPayloadConverter() != GrpcPayloadConverter.JSON_FORMAT) {
-            return;
-        }
+    static void validatePayloadFilters(GrpcLogFilter filter, String serviceName, String methodName, GrpcPayloadJsonMapper defaultMapper) {
         boolean filtered = filter.isRequest() && !filter.getRequestPayloadFilter().isNone()
                 || filter.isResponse() && !filter.getResponsePayloadFilter().isNone();
-        if (filtered) {
+        if (!filtered) {
+            return;
+        }
+        GrpcPayloadJsonMapper mapper = filter.getPayloadJsonMapper() != null ? filter.getPayloadJsonMapper() : defaultMapper;
+        if (!mapper.isPayloadFilterSupported()) {
             String target;
             if (serviceName == null) {
                 target = "default logging";
@@ -166,8 +173,8 @@ class GrpcServiceMethodLogFilters {
             } else {
                 target = "method " + serviceName + "/" + methodName;
             }
-            throw new IllegalStateException("Payload filter configured for " + target + ", but payload converter "
-                    + GrpcPayloadConverter.JSON_FORMAT + " does not support payload filters, use " + GrpcPayloadConverter.PROTOBUF_TO_JSON);
+            throw new IllegalStateException("Payload filter configured for " + target + ", but " + mapper.getClass().getName()
+                    + " does not support payload filters. Configure a payload mapper which does, i.e. ProtobufJsonWriterGrpcPayloadJsonMapper");
         }
     }
 
@@ -180,7 +187,7 @@ class GrpcServiceMethodLogFilters {
         logFilters.addNames(names);
         requestPayloadFilters.addNames(names);
         responsePayloadFilters.addNames(names);
-        payloadConverters.addNames(names);
+        payloadJsonMappers.addNames(names);
         return names;
     }
 }

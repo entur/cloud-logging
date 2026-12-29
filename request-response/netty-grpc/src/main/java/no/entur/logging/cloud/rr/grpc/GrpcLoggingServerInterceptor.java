@@ -161,6 +161,7 @@ public class GrpcLoggingServerInterceptor implements ServerInterceptor {
     }
 
     public GrpcLoggingServerInterceptor(GrpcSink sink, GrpcServerLoggingFilters filters, GrpcMetadataJsonMapper metadataJsonMapper, GrpcPayloadJsonMapper payloadJsonMapper, boolean deferredBodyMapping, boolean deferBodyMappingToEncoder) {
+        filters.validatePayloadFilters(payloadJsonMapper);
         this.sink = sink;
         this.filters = filters;
         this.metadataJsonMapper = metadataJsonMapper;
@@ -186,7 +187,7 @@ public class GrpcLoggingServerInterceptor implements ServerInterceptor {
             return next.startCall(call, headers);
         }
 
-        final GrpcPayloadJsonMapper payloadMapper = payloadJsonMapper.forConverter(filter.getPayloadConverter());
+        final GrpcPayloadJsonMapper payloadMapper = filter.getPayloadJsonMapper() != null ? filter.getPayloadJsonMapper() : payloadJsonMapper;
 
         final Map<String, Object> requestHeaders = metadataJsonMapper.map(headers, filter.getRequestMetadataFilter());
 

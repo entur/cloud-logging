@@ -177,6 +177,7 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 	}
 
 	public GrpcLoggingClientInterceptor(GrpcSink sink, GrpcClientLoggingFilters filters, GrpcMetadataJsonMapper metadataJsonMapper, GrpcPayloadJsonMapper payloadJsonMapper, boolean deferredBodyMapping, boolean deferBodyMappingToEncoder) {
+		filters.validatePayloadFilters(payloadJsonMapper);
 		this.sink = sink;
 		this.filters = filters;
 		this.metadataJsonMapper = metadataJsonMapper;
@@ -201,7 +202,7 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 			return next.newCall(method, callOptions);
 		}
 
-		final GrpcPayloadJsonMapper payloadMapper = payloadJsonMapper.forConverter(filter.getPayloadConverter());
+		final GrpcPayloadJsonMapper payloadMapper = filter.getPayloadJsonMapper() != null ? filter.getPayloadJsonMapper() : payloadJsonMapper;
 
 		AtomicInteger requestCounter = new AtomicInteger();
 

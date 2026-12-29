@@ -222,33 +222,36 @@ Also create your own beans for
 
 to further customize logging.
 
-#### Payload converter
-Request and response payloads are converted from protobuf to JSON by one of
+#### Payload mapper
+Request and response payloads are converted from protobuf to JSON by a `GrpcPayloadJsonMapper`. The default is the
+`GrpcPayloadJsonMapper` bean, which uses the standard protobuf converter (`JsonFormat`) unless you create your own.
 
- * `GrpcPayloadConverter.JSON_FORMAT`: the standard protobuf converter (`JsonFormat`). This is the default.
- * `GrpcPayloadConverter.PROTOBUF_TO_JSON`: [protobuf-to-json](https://github.com/entur/protobuf-to-json), which supports payload filtering.
-
-Select the converter per service and/or method in the `GrpcServerLoggingFilters` and `GrpcClientLoggingFilters` beans:
+Other mappers can be used per service and/or method, via the `GrpcServerLoggingFilters` and `GrpcClientLoggingFilters` beans.
+Plug in your own implementation, or use the included mapper for [protobuf-to-json](https://github.com/entur/protobuf-to-json),
+which supports payload filtering:
 
 ```java
-GrpcServerLoggingFilters.newBuilder()
-        .classicDefaultLogging()
-        .payloadConverterForService(DocumentServiceGrpc.SERVICE_NAME, GrpcPayloadConverter.PROTOBUF_TO_JSON) // whole service
-        .payloadConverterForService(DocumentServiceGrpc.SERVICE_NAME, GrpcPayloadConverter.JSON_FORMAT, DocumentServiceGrpc.getListDocumentsMethod()) // single method
-        .build();
+@Bean
+public GrpcServerLoggingFilters grpcServerLoggingFilters(@Qualifier("protobufToJsonGrpcPayloadJsonMapper") GrpcPayloadJsonMapper protobufToJson) {
+    return GrpcServerLoggingFilters.newBuilder()
+            .classicDefaultLogging()
+            .payloadJsonMapperForService(DocumentServiceGrpc.SERVICE_NAME, protobufToJson) // whole service
+            .payloadJsonMapperForService(DocumentServiceGrpc.SERVICE_NAME, new MyPayloadJsonMapper(), DocumentServiceGrpc.getListDocumentsMethod()) // single method
+            .build();
+}
 ```
 
-The most specific converter applies: method, service, then default. Use `defaultPayloadConverter(..)` to change the default.
-A custom `GrpcPayloadJsonMapper` bean is used for all payloads, regardless of the converter. `grpc-status-details` are always
-written by the `GrpcStatusMapper` bean, which uses the standard converter by default.
+The most specific mapper applies: method, service, then default. Use `defaultPayloadJsonMapper(..)` to change the default for the server or client.
+If your own mapper is a bean for use with some services or methods only, declare it using `@Bean(defaultCandidate = false)` and inject it by name, as
+it otherwise replaces the default mapper. `grpc-status-details` are always written by the `GrpcStatusMapper` bean.
 
-With `PROTOBUF_TO_JSON`
+With the protobuf-to-json mapper
 
  * payloads larger than the max body size are truncated (as valid JSON), rather than omitted
  * out of range timestamps and durations are written as objects, rather than failing
 
 #### Payload filtering
-The `PROTOBUF_TO_JSON` converter can filter the payloads while writing them:
+The protobuf-to-json mapper can filter the payloads while writing them:
 
  * anonymize: keep the structure, but replace every scalar value with `"*"`
  * prune: replace the whole value with `"[removed]"`
@@ -259,7 +262,7 @@ Configure payload filters per service and/or method in the `GrpcServerLoggingFil
 
 ```java
 @Bean
-public GrpcServerLoggingFilters grpcServerLoggingFilters() {
+public GrpcServerLoggingFilters grpcServerLoggingFilters(@Qualifier("protobufToJsonGrpcPayloadJsonMapper") GrpcPayloadJsonMapper protobufToJson) {
     GrpcPayloadFilter credentials = GrpcPayloadFilter.newBuilder()
             .withAnonymizeKeys("password", "token") // field names, at any depth
             .build();
@@ -271,7 +274,7 @@ public GrpcServerLoggingFilters grpcServerLoggingFilters() {
 
     return GrpcServerLoggingFilters.newBuilder()
             .classicDefaultLogging()
-            .defaultPayloadConverter(GrpcPayloadConverter.PROTOBUF_TO_JSON) // required for payload filters
+            .defaultPayloadJsonMapper(protobufToJson) // supports payload filters
             .defaultPayloadFilter(credentials) // all services
             .payloadFilterForService(DocumentServiceGrpc.SERVICE_NAME, documents) // whole service
             .payloadFilterForService(DocumentServiceGrpc.SERVICE_NAME, credentials, DocumentServiceGrpc.getLoginMethod()) // single method
@@ -283,11 +286,12 @@ public GrpcServerLoggingFilters grpcServerLoggingFilters() {
 The most specific payload filter applies: method, service, then default. Paths refer to the JSON field names, i.e.
 `$.customer.email`, `$.*.email` or `$..email` (any depth).
 
-Building the filters fails if a payload filter applies to a logged payload which is converted using `JSON_FORMAT`, so that payloads
-are never logged unfiltered.
+The application fails to start if a payload filter applies to logged payloads whose mapper does not support payload filters, so that
+payloads are never logged unfiltered. To support payload filters in your own mapper, implement `map(message, payloadFilter, bodyFilter)`
+and `isPayloadFilterSupported()`.
 
-The default `PROTOBUF_TO_JSON` writer is protobuf-to-json's transcoding
-writer; on Java 24+, the faster accessor writer can be used via a `ProtobufJsonWriterFactory` bean:
+The protobuf-to-json mapper uses the transcoding writer; on Java 24+, the faster accessor writer can be used via a
+`ProtobufJsonWriterFactory` bean:
 
 ```java
 @Bean

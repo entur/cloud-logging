@@ -13,7 +13,6 @@ import no.entur.logging.cloud.rr.grpc.mapper.JsonPrinterFactory;
 import no.entur.logging.cloud.rr.grpc.mapper.JsonPrinterStatusMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.ProtobufJsonWriterFactory;
 import no.entur.logging.cloud.rr.grpc.mapper.ProtobufJsonWriterGrpcPayloadJsonMapper;
-import no.entur.logging.cloud.rr.grpc.mapper.SelectableGrpcPayloadJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.TranscodingProtobufJsonWriterFactory;
 import no.entur.logging.cloud.rr.grpc.mapper.TypeRegistryFactory;
 import org.slf4j.Logger;
@@ -29,6 +28,12 @@ import java.util.HashMap;
 
 @Configuration
 public class RequestResponseGrpcAutoConfiguration extends AbstractRequestResponseGrpcSinkAutoConfiguration {
+
+    /**
+     * Name (qualifier) of the protobuf-to-json {@linkplain GrpcPayloadJsonMapper} bean.
+     */
+
+    public static final String PROTOBUF_TO_JSON_PAYLOAD_JSON_MAPPER = "protobufToJsonGrpcPayloadJsonMapper";
 
     @Value("${entur.logging.request-response.max-size:-1}")
     private int maxSize;
@@ -86,14 +91,21 @@ public class RequestResponseGrpcAutoConfiguration extends AbstractRequestRespons
 
     @Bean
     @ConditionalOnMissingBean(GrpcPayloadJsonMapper.class)
-    public GrpcPayloadJsonMapper grpcPayloadJsonMapper(JsonFormat.TypeRegistry typeRegistry, ProtobufJsonWriterFactory protobufJsonWriterFactory) {
-        // the converter is selected per service / method, see GrpcServerLoggingFilters and GrpcClientLoggingFilters
+    public GrpcPayloadJsonMapper grpcPayloadJsonMapper(JsonFormat.TypeRegistry typeRegistry) {
         JsonFormat.Printer printer = JsonPrinterFactory.createPrinter(false, typeRegistry);
         int max = getMaxBodySize();
-        return new SelectableGrpcPayloadJsonMapper(
-                new DefaultGrpcPayloadJsonMapper(printer, max, max / 2),
-                new ProtobufJsonWriterGrpcPayloadJsonMapper(protobufJsonWriterFactory, max / 2)
-        );
+        return new DefaultGrpcPayloadJsonMapper(printer, max, max / 2);
+    }
+
+    /**
+     * Mapper for use per service and/or method, see {@linkplain GrpcServerLoggingFilters} and {@linkplain GrpcClientLoggingFilters}.
+     * Not a default candidate, so it must be injected by its qualifier and does not replace the default mapper.
+     */
+
+    @Bean(name = PROTOBUF_TO_JSON_PAYLOAD_JSON_MAPPER, defaultCandidate = false)
+    @ConditionalOnMissingBean(name = PROTOBUF_TO_JSON_PAYLOAD_JSON_MAPPER)
+    public GrpcPayloadJsonMapper protobufToJsonGrpcPayloadJsonMapper(ProtobufJsonWriterFactory protobufJsonWriterFactory) {
+        return new ProtobufJsonWriterGrpcPayloadJsonMapper(protobufJsonWriterFactory, getMaxBodySize() / 2);
     }
 
     @Bean
