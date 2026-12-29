@@ -375,7 +375,19 @@ public class GrpcLoggingServerInterceptor implements ServerInterceptor {
         return next.startCall(interceptCall, headers);
     }
 
+    protected boolean isDeferredBodyMapping(MessageOrBuilder message) {
+        return isDeferrable(message, payloadJsonMapper);
+    }
+
     protected boolean isDeferredBodyMapping(MessageOrBuilder message, GrpcPayloadJsonMapper payloadMapper) {
+        if (payloadMapper == payloadJsonMapper) {
+            // subclasses might override this
+            return isDeferredBodyMapping(message);
+        }
+        return isDeferrable(message, payloadMapper);
+    }
+
+    private boolean isDeferrable(MessageOrBuilder message, GrpcPayloadJsonMapper payloadMapper) {
         // builders are mutable, and too large messages are cheap to map (and would be retained), so map them right away
         if (!deferredBodyMapping || !(message instanceof Message)) {
             return false;
