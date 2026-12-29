@@ -11,7 +11,6 @@ import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Message;
 import com.google.protobuf.util.JsonFormat;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilterCapability;
-import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilterDefinition;
 import org.entur.oidc.grpc.test.GreetingRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -102,9 +101,8 @@ public class JsonFormatGrpcPayloadJsonConverterTest {
     @Test
     public void doesNotFilter() {
         for (GrpcBodyFilterCapability capability : GrpcBodyFilterCapability.values()) {
-            assertThat(converter.supports(capability)).isFalse();
+            assertThat(converter.performs(capability)).isFalse();
         }
-        assertThrows(UnsupportedOperationException.class, () -> converter.withDefinition(GrpcBodyFilterDefinition.newBuilder().withAnonymizeKeys("message").build()));
     }
 
     @Test

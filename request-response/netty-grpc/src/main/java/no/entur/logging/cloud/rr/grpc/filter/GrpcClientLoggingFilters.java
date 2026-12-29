@@ -2,6 +2,7 @@ package no.entur.logging.cloud.rr.grpc.filter;
 
 import io.grpc.MethodDescriptor;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
+import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverterFactory;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -37,11 +38,11 @@ public class GrpcClientLoggingFilters {
 		 * Set the payload converter for all services, unless another converter is configured for the service or method.
 		 * If no converter is configured, the converter of the logging interceptor is used, i.e. the {@linkplain GrpcPayloadJsonConverter} bean.
 		 *
-		 * @param converter protobuf to JSON converter
+		 * @param converter payload converter factory, i.e. {@code definition -> converter} for a converter which does not filter
 		 * @return this builder
 		 */
 
-		public Builder defaultPayloadConverter(GrpcPayloadJsonConverter converter) {
+		public Builder defaultPayloadConverter(GrpcPayloadJsonConverterFactory converter) {
 			filters.setDefaultPayloadConverter(converter);
 			return this;
 		}
@@ -50,19 +51,19 @@ public class GrpcClientLoggingFilters {
 		 * Set the payload converter for a service, independently of the logging configured for the service.
 		 *
 		 * @param serviceName service name
-		 * @param converter protobuf to JSON converter
+		 * @param converter payload converter factory, i.e. {@code definition -> converter} for a converter which does not filter
 		 * @return this builder
 		 */
 
-		public Builder payloadConverterForService(String serviceName, GrpcPayloadJsonConverter converter) {
+		public Builder payloadConverterForService(String serviceName, GrpcPayloadJsonConverterFactory converter) {
 			return payloadConverterForService(serviceName, Collections.emptySet(), converter);
 		}
 
-		public Builder payloadConverterForService(String serviceName, String method, GrpcPayloadJsonConverter converter) {
+		public Builder payloadConverterForService(String serviceName, String method, GrpcPayloadJsonConverterFactory converter) {
 			return payloadConverterForService(serviceName, Set.of(method), converter);
 		}
 
-		public Builder payloadConverterForService(String serviceName, MethodDescriptor<?, ?> method, GrpcPayloadJsonConverter converter) {
+		public Builder payloadConverterForService(String serviceName, MethodDescriptor<?, ?> method, GrpcPayloadJsonConverterFactory converter) {
 			return payloadConverterForService(serviceName, Set.of(method.getBareMethodName()), converter);
 		}
 
@@ -72,11 +73,11 @@ public class GrpcClientLoggingFilters {
 		 *
 		 * @param serviceName service name
 		 * @param methods method names, or empty for the whole service
-		 * @param converter protobuf to JSON converter
+		 * @param converter payload converter factory, i.e. {@code definition -> converter} for a converter which does not filter
 		 * @return this builder
 		 */
 
-		public Builder payloadConverterForService(String serviceName, Set<String> methods, GrpcPayloadJsonConverter converter) {
+		public Builder payloadConverterForService(String serviceName, Set<String> methods, GrpcPayloadJsonConverterFactory converter) {
 			filters.putPayloadConverter(serviceName, methods, converter);
 			return this;
 		}
@@ -85,23 +86,23 @@ public class GrpcClientLoggingFilters {
 		 * Set the filter for request and response bodies of all services, unless another filter is configured for the service or method.
 		 * Applied to the converted JSON. Which filtering to perform can be defined using i.e. {@linkplain #defaultRequestBodyFilter(Consumer)}.
 		 *
-		 * @param filter body filter
+		 * @param filter body filter factory
 		 * @return this builder
 		 */
 
-		public Builder defaultBodyFilter(GrpcBodyFilter filter) {
+		public Builder defaultBodyFilter(GrpcBodyFilterFactory filter) {
 			return defaultBodyFilter(filter, filter);
 		}
 
 		/**
 		 * Set the filters for request and response bodies of all services, unless other filters are configured for the service or method.
 		 *
-		 * @param requestFilter request body filter, or null for none
-		 * @param responseFilter response body filter, or null for none
+		 * @param requestFilter request body filter factory, or null for none
+		 * @param responseFilter response body filter factory, or null for none
 		 * @return this builder
 		 */
 
-		public Builder defaultBodyFilter(GrpcBodyFilter requestFilter, GrpcBodyFilter responseFilter) {
+		public Builder defaultBodyFilter(GrpcBodyFilterFactory requestFilter, GrpcBodyFilterFactory responseFilter) {
 			filters.setDefaultBodyFilters(requestFilter, responseFilter);
 			return this;
 		}
@@ -110,19 +111,19 @@ public class GrpcClientLoggingFilters {
 		 * Set the filter for request and response bodies of a service, independently of the logging configured for the service.
 		 *
 		 * @param serviceName service name
-		 * @param filter body filter
+		 * @param filter body filter factory
 		 * @return this builder
 		 */
 
-		public Builder bodyFilterForService(String serviceName, GrpcBodyFilter filter) {
+		public Builder bodyFilterForService(String serviceName, GrpcBodyFilterFactory filter) {
 			return bodyFilterForService(serviceName, Collections.emptySet(), filter, filter);
 		}
 
-		public Builder bodyFilterForService(String serviceName, String method, GrpcBodyFilter filter) {
+		public Builder bodyFilterForService(String serviceName, String method, GrpcBodyFilterFactory filter) {
 			return bodyFilterForService(serviceName, Set.of(method), filter, filter);
 		}
 
-		public Builder bodyFilterForService(String serviceName, MethodDescriptor<?, ?> method, GrpcBodyFilter filter) {
+		public Builder bodyFilterForService(String serviceName, MethodDescriptor<?, ?> method, GrpcBodyFilterFactory filter) {
 			return bodyFilterForService(serviceName, Set.of(method.getBareMethodName()), filter, filter);
 		}
 
@@ -132,19 +133,19 @@ public class GrpcClientLoggingFilters {
 		 *
 		 * @param serviceName service name
 		 * @param methods method names, or empty for the whole service
-		 * @param requestFilter request body filter, or null to fall back to the service (or default) request body filter
-		 * @param responseFilter response body filter, or null to fall back to the service (or default) response body filter
+		 * @param requestFilter request body filter factory, or null to fall back to the service (or default) request body filter
+		 * @param responseFilter response body filter factory, or null to fall back to the service (or default) response body filter
 		 * @return this builder
 		 */
 
-		public Builder bodyFilterForService(String serviceName, Set<String> methods, GrpcBodyFilter requestFilter, GrpcBodyFilter responseFilter) {
+		public Builder bodyFilterForService(String serviceName, Set<String> methods, GrpcBodyFilterFactory requestFilter, GrpcBodyFilterFactory responseFilter) {
 			filters.putBodyFilters(serviceName, methods, requestFilter, responseFilter);
 			return this;
 		}
 
 		/**
 		 * Filter request bodies of all services, unless another request body filter is configured for the service or method.
-		 * Performed by the configured payload converter or {@linkplain GrpcBodyFilter}, so one of them must support it, see {@linkplain GrpcBodyFilter#supports(GrpcBodyFilterCapability)}.
+		 * Performed by the configured payload converter or {@linkplain GrpcBodyFilter}, see {@linkplain GrpcBodyFilter#performs(GrpcBodyFilterCapability)}.
 		 *
 		 * @param filter defines the filter, i.e. {@code filter -> filter.withAnonymizeKeys("password")}
 		 * @return this builder
@@ -192,7 +193,7 @@ public class GrpcClientLoggingFilters {
 
 		/**
 		 * Filter response bodies of all services, unless another response body filter is configured for the service or method.
-		 * Performed by the configured payload converter or {@linkplain GrpcBodyFilter}, so one of them must support it, see {@linkplain GrpcBodyFilter#supports(GrpcBodyFilterCapability)}.
+		 * Performed by the configured payload converter or {@linkplain GrpcBodyFilter}, see {@linkplain GrpcBodyFilter#performs(GrpcBodyFilterCapability)}.
 		 *
 		 * @param filter defines the filter, i.e. {@code filter -> filter.withAnonymizeKeys("password")}
 		 * @return this builder

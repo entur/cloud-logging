@@ -1,9 +1,7 @@
 package no.entur.logging.cloud.rr.grpc.mapper;
 
 import com.google.protobuf.MessageOrBuilder;
-import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilter;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilterCapability;
-import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilterDefinition;
 
 import java.io.IOException;
 
@@ -12,8 +10,8 @@ import java.io.IOException;
  * {@code payloadConverterForService(..)} in {@linkplain no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters.Builder}
  * and {@linkplain no.entur.logging.cloud.rr.grpc.filter.GrpcClientLoggingFilters.Builder}.
  * <br><br>
- * A converter which can filter bodies while converting implements both {@linkplain #supports(GrpcBodyFilterCapability)} and
- * {@linkplain #withDefinition(GrpcBodyFilterDefinition)}.
+ * A converter can also filter bodies while converting, see {@linkplain #performs(GrpcBodyFilterCapability)}; it gets the definition from its
+ * {@linkplain GrpcPayloadJsonConverterFactory}.
  * <br><br>
  * Implementations must be thread-safe. If conversion is deferred (with on-demand logging, or with
  * {@code entur.logging.request-response.grpc.defer-body-mapping-to-encoder}), this might run on another thread than the one which
@@ -38,27 +36,16 @@ public interface GrpcPayloadJsonConverter {
     String convert(MessageOrBuilder message) throws IOException;
 
     /**
-     * Check whether this converter performs a kind of filtering, if defined for the service or method. Only asked when filtering
-     * is defined. If the converter does not perform all of it, it is left to the {@linkplain GrpcBodyFilter}.
+     * Check whether this converter performs a kind of filtering while converting. Only asked when filtering is defined for the service
+     * or method, and then for each kind of filtering in the definition passed to the {@linkplain GrpcPayloadJsonConverterFactory}. What
+     * the converter does not perform is left to the body filter.
      *
      * @param capability kind of filtering
-     * @return true if this converter performs it
+     * @return true if this converter performs it, as defined
      */
 
-    default boolean supports(GrpcBodyFilterCapability capability) {
+    default boolean performs(GrpcBodyFilterCapability capability) {
         return false;
-    }
-
-    /**
-     * Create a converter which also performs the filtering in a definition. Invoked when the logging filters are built.
-     *
-     * @param definition definition, with supported kinds of filtering only
-     * @return converter which performs the whole definition
-     * @throws IllegalArgumentException if the definition is not valid, i.e. contains an invalid path
-     */
-
-    default GrpcPayloadJsonConverter withDefinition(GrpcBodyFilterDefinition definition) {
-        throw new UnsupportedOperationException(getClass().getName() + " does not support filter definitions");
     }
 
     /**

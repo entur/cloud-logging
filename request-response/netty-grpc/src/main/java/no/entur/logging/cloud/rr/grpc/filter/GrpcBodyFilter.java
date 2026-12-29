@@ -23,27 +23,14 @@ public interface GrpcBodyFilter {
     }
 
     /**
-     * Check whether this filter performs a kind of filtering, if defined for the service or method. Only asked when filtering
-     * is defined, and then for each kind of filtering in the definition. A filter which returns true must also implement
-     * {@linkplain #withDefinition(GrpcBodyFilterDefinition)}.
+     * Check whether this filter performs a kind of filtering. Only asked when filtering is defined for the service or method, and then
+     * for each kind of filtering in the definition passed to the {@linkplain GrpcBodyFilterFactory}.
      *
      * @param capability kind of filtering
-     * @return true if this filter performs it
+     * @return true if this filter performs it, as defined
      */
 
-    default boolean supports(GrpcBodyFilterCapability capability) {
+    default boolean performs(GrpcBodyFilterCapability capability) {
         return false;
-    }
-
-    /**
-     * Create a filter which also performs the filtering in a definition. Invoked when the logging filters are built.
-     *
-     * @param definition definition, with supported kinds of filtering only
-     * @return filter which performs the whole definition, in addition to what this filter does
-     * @throws IllegalArgumentException if the definition is not valid, i.e. contains an invalid path
-     */
-
-    default GrpcBodyFilter withDefinition(GrpcBodyFilterDefinition definition) {
-        throw new UnsupportedOperationException(getClass().getName() + " does not support filter definitions");
     }
 }

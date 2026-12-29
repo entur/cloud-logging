@@ -2,6 +2,7 @@ package no.entur.logging.cloud.rr.grpc.filter;
 
 import com.google.protobuf.MessageOrBuilder;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
+import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverterFactory;
 import no.entur.logging.cloud.rr.grpc.message.GrpcPayload;
 import org.entur.oidc.grpc.test.GreetingRequest;
 import org.entur.oidc.grpc.test.GreetingServiceGrpc;
@@ -30,13 +31,8 @@ public class GrpcClientLoggingFiltersTest {
         }
 
         @Override
-        public boolean supports(GrpcBodyFilterCapability capability) {
+        public boolean performs(GrpcBodyFilterCapability capability) {
             return true;
-        }
-
-        @Override
-        public GrpcPayloadJsonConverter withDefinition(GrpcBodyFilterDefinition filter) {
-            return new DescribingConverter(filter);
         }
     }
 
@@ -46,9 +42,9 @@ public class GrpcClientLoggingFiltersTest {
         private final Set<GrpcBodyFilterCapability> capabilities;
         private final String description;
 
-        private DescribingBodyFilter(Set<GrpcBodyFilterCapability> capabilities, String description) {
+        private DescribingBodyFilter(Set<GrpcBodyFilterCapability> capabilities, GrpcBodyFilterDefinition definition) {
             this.capabilities = capabilities;
-            this.description = description;
+            this.description = definition.isNone() ? "" : " body filter " + definition.getCapabilities();
         }
 
         @Override
@@ -57,13 +53,8 @@ public class GrpcClientLoggingFiltersTest {
         }
 
         @Override
-        public boolean supports(GrpcBodyFilterCapability capability) {
+        public boolean performs(GrpcBodyFilterCapability capability) {
             return capabilities.contains(capability);
-        }
-
-        @Override
-        public GrpcBodyFilter withDefinition(GrpcBodyFilterDefinition definition) {
-            return new DescribingBodyFilter(capabilities, " body filter " + definition.getCapabilities());
         }
     }
 
@@ -76,8 +67,8 @@ public class GrpcClientLoggingFiltersTest {
     private final Consumer<GrpcBodyFilterDefinition.Builder> prune = filter -> filter.withPrunePaths("$.message");
     private final Consumer<GrpcBodyFilterDefinition.Builder> truncate = filter -> filter.withMaxStringLength(16);
 
-    private final GrpcPayloadJsonConverter filtering = new DescribingConverter(GrpcBodyFilterDefinition.NONE);
-    private final GrpcPayloadJsonConverter notFiltering = message -> "not filtering";
+    private final GrpcPayloadJsonConverterFactory filtering = DescribingConverter::new;
+    private final GrpcPayloadJsonConverterFactory notFiltering = definition -> message -> "not filtering";
 
     private final String greeting1 = GreetingServiceGrpc.getGreeting1Method().getBareMethodName();
 
@@ -102,9 +93,9 @@ public class GrpcClientLoggingFiltersTest {
     public void testPayloadConverterPerServiceAndMethod() throws Exception {
         GrpcClientLoggingFilters.Builder builder = GrpcClientLoggingFilters.newBuilder()
                 .classicDefaultLogging()
-                .payloadConverterForService("a", message -> "service")
-                .payloadConverterForService("a", "method", message -> "method")
-                .payloadConverterForService("b", GreetingServiceGrpc.getGreeting1Method(), message -> "greeting1");
+                .payloadConverterForService("a", definition -> message -> "service")
+                .payloadConverterForService("a", "method", definition -> message -> "method")
+                .payloadConverterForService("b", GreetingServiceGrpc.getGreeting1Method(), definition -> message -> "greeting1");
 
         GrpcClientLoggingFilters filters = builder.build();
         assertPayloads(filters.getFilter("a", "other"), "service", "service");
@@ -113,7 +104,7 @@ public class GrpcClientLoggingFiltersTest {
         assertThat(filters.getFilter("b", "other").getRequestPayloadConverter()).isNull();
         assertThat(filters.getFilter("other", "method").getRequestPayloadConverter()).isNull();
 
-        filters = builder.defaultPayloadConverter(message -> "default").build();
+        filters = builder.defaultPayloadConverter(definition -> message -> "default").build();
         assertPayloads(filters.getFilter("a", "other"), "service", "service");
         assertPayloads(filters.getFilter("b", "other"), "default", "default");
         assertPayloads(filters.getFilter("other", "method"), "default", "default");
@@ -190,7 +181,7 @@ public class GrpcClientLoggingFiltersTest {
         builder.payloadConverterForService("a", notFiltering);
         e = assertThrows(IllegalStateException.class, builder::build);
         assertThat(e).hasMessageThat().contains("Cannot filter " + type + " bodies for method a/method");
-        assertThat(e).hasMessageThat().contains("[ANONYMIZE] not supported by payload converter");
+        assertThat(e).hasMessageThat().contains("[ANONYMIZE] not performed by payload converter");
 
         // converter with support, for the filtered method only
         builder.payloadConverterForService("a", "method", filtering).build();
@@ -200,7 +191,7 @@ public class GrpcClientLoggingFiltersTest {
     public void testBodyFilterPerformsFiltering() throws Exception {
         GrpcClientLoggingFilters.Builder builder = GrpcClientLoggingFilters.newBuilder()
                 .classicDefaultLogging()
-                .defaultBodyFilter(new DescribingBodyFilter(Set.of(GrpcBodyFilterCapability.ANONYMIZE), ""), null)
+                .defaultBodyFilter(definition -> new DescribingBodyFilter(Set.of(GrpcBodyFilterCapability.ANONYMIZE), definition), null)
                 .requestBodyFilterForService("a", anonymize);
 
         // no converter, i.e. with the converter of the interceptor
@@ -223,13 +214,13 @@ public class GrpcClientLoggingFiltersTest {
 
     @Test
     public void testBodyFilterPerServiceAndMethod() {
-        GrpcBodyFilter x = body -> body + "x";
-        GrpcBodyFilter y = body -> body + "y";
-        GrpcBodyFilter z = body -> body + "z";
+        GrpcBodyFilterFactory x = definition -> body -> body + "x";
+        GrpcBodyFilterFactory y = definition -> body -> body + "y";
+        GrpcBodyFilterFactory z = definition -> body -> body + "z";
 
         GrpcClientLoggingFilters filters = GrpcClientLoggingFilters.newBuilder()
                 .classicDefaultLogging()
-                .defaultPayloadConverter(message -> "json ")
+                .defaultPayloadConverter(definition -> message -> "json ")
                 .defaultBodyFilter(x)
                 .bodyFilterForService("a", y)
                 .bodyFilterForService("a", "method", z)
@@ -248,14 +239,41 @@ public class GrpcClientLoggingFiltersTest {
     }
 
     @Test
-    public void testAllKindsOfFilteringMustBeSupported() {
+    public void testConverterAndBodyFilterPerformDifferentFiltering() {
+        // prunes while converting, and leaves the rest to the body filter
+        GrpcPayloadJsonConverterFactory pruning = definition -> new DescribingConverter(definition) {
+            @Override
+            public boolean performs(GrpcBodyFilterCapability capability) {
+                return capability == GrpcBodyFilterCapability.PRUNE;
+            }
+        };
+
+        GrpcClientLoggingFilters filters = GrpcClientLoggingFilters.newBuilder()
+                .classicDefaultLogging()
+                .defaultPayloadConverter(pruning)
+                .defaultBodyFilter(definition -> new DescribingBodyFilter(Set.of(GrpcBodyFilterCapability.ANONYMIZE), definition))
+                .requestBodyFilterForService("a", filter -> filter.withPrunePaths("$.message").withAnonymizeKeys("message"))
+                .build();
+
+        assertThat(getRequestBody(filters.getFilter("a", "method"))).isEqualTo("anonymize=[$..message],prune=[$.message],max=-1 body filter [ANONYMIZE]");
+        assertPayloads(filters.getFilter("other", "method"), NONE, NONE);
+    }
+
+    @Test
+    public void testFactoriesMustReturnSomething() {
+        assertThrows(NullPointerException.class, () -> GrpcClientLoggingFilters.newBuilder().classicDefaultLogging().defaultPayloadConverter(definition -> null).build());
+        assertThrows(NullPointerException.class, () -> GrpcClientLoggingFilters.newBuilder().classicDefaultLogging().defaultBodyFilter(definition -> null).build());
+    }
+
+    @Test
+    public void testAllKindsOfFilteringMustBePerformed() {
         GrpcClientLoggingFilters.Builder builder = GrpcClientLoggingFilters.newBuilder()
                 .classicDefaultLogging()
-                .defaultBodyFilter(new DescribingBodyFilter(Set.of(GrpcBodyFilterCapability.ANONYMIZE), ""))
+                .defaultBodyFilter(definition -> new DescribingBodyFilter(Set.of(GrpcBodyFilterCapability.ANONYMIZE), definition))
                 .requestBodyFilterForService("a", filter -> filter.withAnonymizeKeys("message").withMaxStringLength(16));
 
         IllegalStateException e = assertThrows(IllegalStateException.class, builder::build);
-        assertThat(e).hasMessageThat().contains("Cannot filter request bodies for service a: [ANONYMIZE, MAX_STRING_LENGTH] not supported by body filter");
+        assertThat(e).hasMessageThat().contains("Cannot filter request bodies for service a: [MAX_STRING_LENGTH] not performed by body filter");
     }
 
     @Test
@@ -270,14 +288,14 @@ public class GrpcClientLoggingFiltersTest {
     }
 
     @Test
-    public void testFilterRejectedByConverterFailsOnBuild() {
+    public void testDefinitionRejectedByFactoryFailsOnBuild() {
         GrpcClientLoggingFilters.Builder builder = GrpcClientLoggingFilters.newBuilder()
                 .classicDefaultLogging()
-                .defaultPayloadConverter(new DescribingConverter(GrpcBodyFilterDefinition.NONE) {
-                    @Override
-                    public GrpcPayloadJsonConverter withDefinition(GrpcBodyFilterDefinition filter) {
+                .defaultPayloadConverter(definition -> {
+                    if (!definition.isNone()) {
                         throw new IllegalArgumentException("Invalid path");
                     }
+                    return message -> "json";
                 })
                 .defaultRequestBodyFilter(filter -> filter.withAnonymizePaths("not a path"));
 

@@ -50,13 +50,8 @@ public class SpringGrpcPayloadJsonConverterTest extends SpringAbstractGrpcTest {
 		}
 
 		@Override
-		public boolean supports(GrpcBodyFilterCapability capability) {
+		public boolean performs(GrpcBodyFilterCapability capability) {
 			return true;
-		}
-
-		@Override
-		public GrpcPayloadJsonConverter withDefinition(GrpcBodyFilterDefinition filter) {
-			return new MessageFieldConverter(filter);
 		}
 
 		@Override
@@ -73,10 +68,10 @@ public class SpringGrpcPayloadJsonConverterTest extends SpringAbstractGrpcTest {
 		public GrpcServerLoggingFilters payloadConverterLoggingFilters(JsonFormatGrpcPayloadJsonConverter jsonFormat) {
 			return GrpcServerLoggingFilters.newBuilder()
 					.classicDefaultLogging()
-					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), new MessageFieldConverter(GrpcBodyFilterDefinition.NONE))
+					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), MessageFieldConverter::new)
 					.requestBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), filter -> filter.withAnonymizeKeys("message"))
-					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getSummaryLoggingMethod(), jsonFormat)
-					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting5Method(), message -> "{\"message\":\"custom\"}")
+					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getSummaryLoggingMethod(), definition -> jsonFormat)
+					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting5Method(), definition -> message -> "{\"message\":\"custom\"}")
 					.build();
 		}
 	}

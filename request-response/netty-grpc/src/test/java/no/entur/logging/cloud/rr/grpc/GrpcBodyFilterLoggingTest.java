@@ -13,6 +13,7 @@ import no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters;
 import no.entur.logging.cloud.rr.grpc.mapper.DefaultMetadataJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcMetadataJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
+import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverterFactory;
 import no.entur.logging.cloud.rr.grpc.mapper.JsonPrinterFactory;
 import no.entur.logging.cloud.rr.grpc.mapper.JsonPrinterStatusMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.TypeRegistryFactory;
@@ -99,13 +100,8 @@ public class GrpcBodyFilterLoggingTest {
         }
 
         @Override
-        public boolean supports(GrpcBodyFilterCapability capability) {
+        public boolean performs(GrpcBodyFilterCapability capability) {
             return true;
-        }
-
-        @Override
-        public GrpcPayloadJsonConverter withDefinition(GrpcBodyFilterDefinition filter) {
-            return new MessageFieldConverter(filter);
         }
 
         @Override
@@ -119,7 +115,7 @@ public class GrpcBodyFilterLoggingTest {
     public void testPayloadConverterAndFilterPerMethod(boolean deferredBodyMapping) throws Exception {
         // greeting1 uses its own converter, and the other methods the converter of the interceptors
         GrpcPayloadJsonConverter defaultConverter = message -> "\"standard\"";
-        GrpcPayloadJsonConverter greeting1Converter = new MessageFieldConverter(GrpcBodyFilterDefinition.NONE);
+        GrpcPayloadJsonConverterFactory greeting1Converter = MessageFieldConverter::new;
         GrpcMetadataJsonMapper metadataJsonMapper = new DefaultMetadataJsonMapper(new JsonPrinterStatusMapper(JsonPrinterFactory.createPrinter(false, TypeRegistryFactory.createDefaultTypeRegistry())), new HashMap<>());
 
 

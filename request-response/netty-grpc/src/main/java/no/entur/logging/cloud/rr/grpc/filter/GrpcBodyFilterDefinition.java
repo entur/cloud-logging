@@ -11,7 +11,7 @@ import java.util.Set;
 
 /**
  * Defines how a request or response body is filtered. Performed by the {@linkplain GrpcBodyFilter} or by the
- * {@linkplain no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter}, whichever supports it:
+ * {@linkplain no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter}:
  * <ul>
  *     <li>anonymize: keep the structure, but replace every scalar value with {@code "*"}</li>
  *     <li>prune: replace the whole value with {@code "[removed]"}</li>
@@ -142,6 +142,21 @@ public final class GrpcBodyFilterDefinition {
             capabilities.add(GrpcBodyFilterCapability.MAX_STRING_LENGTH);
         }
         return capabilities;
+    }
+
+    /**
+     * Copy this definition without some kinds of filtering.
+     *
+     * @param capabilities kinds of filtering to leave out
+     * @return definition with the remaining filtering
+     */
+
+    public GrpcBodyFilterDefinition without(Set<GrpcBodyFilterCapability> capabilities) {
+        return new GrpcBodyFilterDefinition(
+                capabilities.contains(GrpcBodyFilterCapability.ANONYMIZE) ? Collections.emptyList() : anonymizePaths,
+                capabilities.contains(GrpcBodyFilterCapability.PRUNE) ? Collections.emptyList() : prunePaths,
+                capabilities.contains(GrpcBodyFilterCapability.MAX_STRING_LENGTH) ? -1 : maxStringLength
+        );
     }
 
     public boolean isNone() {

@@ -2,6 +2,8 @@ package no.entur.logging.cloud.rr.grpc.filter;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Set;
+
 import static com.google.common.truth.Truth.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -52,11 +54,20 @@ public class GrpcBodyFilterDefinitionTest {
     }
 
     @Test
-    public void testExistingBodyFiltersDoNotSupportDefinitions() {
+    public void testWithout() {
+        GrpcBodyFilterDefinition definition = GrpcBodyFilterDefinition.newBuilder().withAnonymizeKeys("password").withPruneKeys("document").withMaxStringLength(16).build();
+
+        assertThat(definition.without(Set.of())).isEqualTo(definition);
+        assertThat(definition.without(Set.of(GrpcBodyFilterCapability.ANONYMIZE, GrpcBodyFilterCapability.MAX_STRING_LENGTH)))
+                .isEqualTo(GrpcBodyFilterDefinition.newBuilder().withPruneKeys("document").build());
+        assertThat(definition.without(definition.getCapabilities()).isNone()).isTrue();
+    }
+
+    @Test
+    public void testBodyFiltersDoNotPerformDefinitionsByDefault() {
         GrpcBodyFilter filter = body -> body;
         for (GrpcBodyFilterCapability capability : GrpcBodyFilterCapability.values()) {
-            assertThat(filter.supports(capability)).isFalse();
+            assertThat(filter.performs(capability)).isFalse();
         }
-        assertThrows(UnsupportedOperationException.class, () -> filter.withDefinition(GrpcBodyFilterDefinition.NONE));
     }
 }

@@ -1,18 +1,20 @@
 package no.entur.logging.cloud.rr.grpc.filter;
 
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
+import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverterFactory;
 
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Log filters, payload converters, body filters and body filter definitions per service and per method, for the server and client logging filters builders.
  * <br><br>
  * These are resolved independently, the most specific first: method, service, then default. The filtering in the resolved
- * definition is then performed by the payload converter if it supports it, otherwise by the body filter.
+ * definition is then performed by the payload converter and/or the body filter.
  */
 
 class GrpcServiceMethodLogFilters {
@@ -66,15 +68,16 @@ class GrpcServiceMethodLogFilters {
     private final Values<GrpcLogFilter> logFilters = new Values<>();
     private final Values<GrpcBodyFilterDefinition> requestDefinitions = new Values<>();
     private final Values<GrpcBodyFilterDefinition> responseDefinitions = new Values<>();
-    private final Values<GrpcBodyFilter> requestBodyFilters = new Values<>();
-    private final Values<GrpcBodyFilter> responseBodyFilters = new Values<>();
-    private final Values<GrpcPayloadJsonConverter> payloadConverters = new Values<>();
+    private final Values<GrpcBodyFilterFactory> requestBodyFilters = new Values<>();
+    private final Values<GrpcBodyFilterFactory> responseBodyFilters = new Values<>();
+    private final Values<GrpcPayloadJsonConverterFactory> payloadConverters = new Values<>();
 
-    private record ConverterKey(GrpcPayloadJsonConverter converter, GrpcBodyFilterDefinition definition) {
+    private record Key(Object factory, GrpcBodyFilterDefinition definition) {
     }
 
-    // share converters between services and methods
-    private final Map<ConverterKey, GrpcPayloadJsonConverter> converters = new HashMap<>();
+    // share converters and body filters between services and methods
+    private final Map<Key, GrpcPayloadJsonConverter> createdConverters = new HashMap<>();
+    private final Map<Key, GrpcBodyFilter> createdBodyFilters = new HashMap<>();
 
     void setDefaultLogFilter(GrpcLogFilter filter) {
         logFilters.defaultValue = filter;
@@ -84,7 +87,7 @@ class GrpcServiceMethodLogFilters {
         return logFilters.defaultValue;
     }
 
-    void setDefaultBodyFilters(GrpcBodyFilter requestFilter, GrpcBodyFilter responseFilter) {
+    void setDefaultBodyFilters(GrpcBodyFilterFactory requestFilter, GrpcBodyFilterFactory responseFilter) {
         requestBodyFilters.defaultValue = requestFilter;
         responseBodyFilters.defaultValue = responseFilter;
     }
@@ -92,11 +95,11 @@ class GrpcServiceMethodLogFilters {
     /**
      * @param serviceName    service name
      * @param methodNames    method names, or empty for the whole service
-     * @param requestFilter  request body filter, or null to fall back to the service (or default) request body filter
-     * @param responseFilter response body filter, or null to fall back to the service (or default) response body filter
+     * @param requestFilter  request body filter factory, or null to fall back to the service (or default) request body filter
+     * @param responseFilter response body filter factory, or null to fall back to the service (or default) response body filter
      */
 
-    void putBodyFilters(String serviceName, Set<String> methodNames, GrpcBodyFilter requestFilter, GrpcBodyFilter responseFilter) {
+    void putBodyFilters(String serviceName, Set<String> methodNames, GrpcBodyFilterFactory requestFilter, GrpcBodyFilterFactory responseFilter) {
         if (requestFilter != null) {
             requestBodyFilters.put(serviceName, methodNames, requestFilter);
         }
@@ -113,17 +116,17 @@ class GrpcServiceMethodLogFilters {
         responseDefinitions.defaultValue = definition;
     }
 
-    void setDefaultPayloadConverter(GrpcPayloadJsonConverter converter) {
+    void setDefaultPayloadConverter(GrpcPayloadJsonConverterFactory converter) {
         payloadConverters.defaultValue = converter;
     }
 
     /**
      * @param serviceName service name
      * @param methodNames method names, or empty for the whole service
-     * @param converter   payload converter
+     * @param converter   payload converter factory
      */
 
-    void putPayloadConverter(String serviceName, Set<String> methodNames, GrpcPayloadJsonConverter converter) {
+    void putPayloadConverter(String serviceName, Set<String> methodNames, GrpcPayloadJsonConverterFactory converter) {
         payloadConverters.put(serviceName, methodNames, converter);
     }
 
@@ -160,21 +163,21 @@ class GrpcServiceMethodLogFilters {
 
     GrpcLogFilter resolve(String serviceName, String methodName) {
         GrpcLogFilter logFilter = logFilters.get(serviceName, methodName);
-        GrpcPayloadJsonConverter converter = payloadConverters.get(serviceName, methodName);
+
+        GrpcPayloadJsonConverterFactory converterFactory = payloadConverters.get(serviceName, methodName);
+        GrpcBodyFilterFactory requestFilterFactory = requestBodyFilters.get(serviceName, methodName);
+        GrpcBodyFilterFactory responseFilterFactory = responseBodyFilters.get(serviceName, methodName);
 
         // bodies which are not logged do not have to be filtered
         GrpcBodyFilterDefinition requestDefinition = logFilter.isRequest() ? requestDefinitions.get(serviceName, methodName) : null;
         GrpcBodyFilterDefinition responseDefinition = logFilter.isResponse() ? responseDefinitions.get(serviceName, methodName) : null;
 
-        GrpcBodyFilter requestBodyFilter = requestBodyFilters.get(serviceName, methodName);
-        GrpcBodyFilter responseBodyFilter = responseBodyFilters.get(serviceName, methodName);
-
-        if (converter == null && requestBodyFilter == null && responseBodyFilter == null && !isFiltering(requestDefinition) && !isFiltering(responseDefinition)) {
+        if (converterFactory == null && requestFilterFactory == null && responseFilterFactory == null && !isFiltering(requestDefinition) && !isFiltering(responseDefinition)) {
             return logFilter;
         }
 
-        Body request = resolveBody(converter, requestBodyFilter, requestDefinition, "request", serviceName, methodName);
-        Body response = resolveBody(converter, responseBodyFilter, responseDefinition, "response", serviceName, methodName);
+        Body request = createBody(converterFactory, requestFilterFactory, requestDefinition, "request", serviceName, methodName);
+        Body response = createBody(converterFactory, responseFilterFactory, responseDefinition, "response", serviceName, methodName);
 
         return logFilter.withBodies(request.converter(), request.filter(), response.converter(), response.filter());
     }
@@ -189,21 +192,37 @@ class GrpcServiceMethodLogFilters {
     private record Body(GrpcPayloadJsonConverter converter, GrpcBodyFilter filter) {
     }
 
-    private Body resolveBody(GrpcPayloadJsonConverter converter, GrpcBodyFilter bodyFilter, GrpcBodyFilterDefinition definition, String type, String serviceName, String methodName) {
-        if (bodyFilter == null) {
-            bodyFilter = NoneGrpcBodyFilter.getInstance();
-        }
-        if (!isFiltering(definition)) {
-            return new Body(converter, bodyFilter);
-        }
-        Set<GrpcBodyFilterCapability> capabilities = definition.getCapabilities();
-        if (converter != null && capabilities.stream().allMatch(converter::supports)) {
-            return new Body(withDefinition(converter, definition), bodyFilter);
-        }
-        if (supports(bodyFilter, capabilities)) {
-            return new Body(converter, Objects.requireNonNull(bodyFilter.withDefinition(definition)));
+    private Body createBody(GrpcPayloadJsonConverterFactory converterFactory, GrpcBodyFilterFactory filterFactory, GrpcBodyFilterDefinition definition, String type, String serviceName, String methodName) {
+        GrpcBodyFilterDefinition remaining = definition != null ? definition : GrpcBodyFilterDefinition.NONE;
+
+        GrpcPayloadJsonConverter converter = null;
+        if (converterFactory != null) {
+            converter = createdConverters.computeIfAbsent(new Key(converterFactory, remaining), key ->
+                    Objects.requireNonNull(converterFactory.create(key.definition()), "Payload converter factory returned null"));
+            remaining = getRemaining(remaining, converter::performs);
         }
 
+        GrpcBodyFilter filter = NoneGrpcBodyFilter.getInstance();
+        if (filterFactory != null) {
+            // the converter performs the rest of the filtering
+            filter = createdBodyFilters.computeIfAbsent(new Key(filterFactory, remaining), key ->
+                    Objects.requireNonNull(filterFactory.create(key.definition()), "Body filter factory returned null"));
+            remaining = getRemaining(remaining, filter::performs);
+        }
+
+        if (!remaining.isNone()) {
+            throw createNotPerformedException(remaining, converter, filter, type, serviceName, methodName);
+        }
+        return new Body(converter, filter);
+    }
+
+    private static GrpcBodyFilterDefinition getRemaining(GrpcBodyFilterDefinition definition, Predicate<GrpcBodyFilterCapability> performs) {
+        Set<GrpcBodyFilterCapability> performed = definition.getCapabilities();
+        performed.removeIf(performs.negate());
+        return definition.without(performed);
+    }
+
+    private static IllegalStateException createNotPerformedException(GrpcBodyFilterDefinition remaining, GrpcPayloadJsonConverter converter, GrpcBodyFilter filter, String type, String serviceName, String methodName) {
         String target;
         if (serviceName == null) {
             target = "default logging";
@@ -212,23 +231,15 @@ class GrpcServiceMethodLogFilters {
         } else {
             target = "method " + serviceName + "/" + methodName;
         }
-        String performers = "body filter " + bodyFilter.getClass().getName();
+        String performers = "body filter " + filter.getClass().getName();
         if (converter != null) {
             performers = "payload converter " + converter.getClass().getName() + " or " + performers;
         }
-        throw new IllegalStateException("Cannot filter " + type + " bodies for " + target + ": " + capabilities + " not supported by " + performers);
-    }
-
-    private static boolean supports(GrpcBodyFilter bodyFilter, Set<GrpcBodyFilterCapability> capabilities) {
-        return capabilities.stream().allMatch(bodyFilter::supports);
+        return new IllegalStateException("Cannot filter " + type + " bodies for " + target + ": " + remaining.getCapabilities() + " not performed by " + performers);
     }
 
     private static boolean isFiltering(GrpcBodyFilterDefinition definition) {
         return definition != null && !definition.isNone();
-    }
-
-    private GrpcPayloadJsonConverter withDefinition(GrpcPayloadJsonConverter converter, GrpcBodyFilterDefinition definition) {
-        return converters.computeIfAbsent(new ConverterKey(converter, definition), key -> Objects.requireNonNull(converter.withDefinition(definition)));
     }
 
     /**

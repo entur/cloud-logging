@@ -30,23 +30,24 @@ matching, i.e. using Spring's Antmatcher.
 ### Payload converter
 Request and response bodies are converted to JSON by the `GrpcPayloadJsonConverter` of the interceptor, normally `JsonFormatGrpcPayloadJsonConverter`,
 which uses the standard protobuf converter (`JsonFormat`). Use `payloadConverterForService(..)` or `defaultPayloadConverter(..)` on
-`GrpcServerLoggingFilters` / `GrpcClientLoggingFilters` to plug in your own per service and/or method.
+`GrpcServerLoggingFilters` / `GrpcClientLoggingFilters` to plug in a factory for
+your own per service and/or method.
 
 ### Request and response body filtering
 Define filtering (anonymize, prune, max string length) per service and/or method. It is performed by the
-`GrpcBodyFilter` or by the payload converter, whichever supports it (`supports(..)`); the included ones do not.
+payload converter and/or the `GrpcBodyFilter` (see `performs(..)`), which get the definition from their factories; the included ones do not filter.
 
 ```java
 GrpcServerLoggingFilters.newBuilder()
     .classicDefaultLogging()
-    .defaultBodyFilter(myBodyFilter)
+    .defaultBodyFilter(definition -> new MyBodyFilter(definition))
     .requestBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withAnonymizeKeys("message"))
     .responseBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), filter -> filter.withMaxStringLength(1024))
     .build();
 ```
 
 Converters and definitions are resolved independently of the logging mode, the most specific first: method, service, then default.
-Building the filters fails if filtering is defined, but not supported by the converter or body filter.
+Building the filters fails if filtering is defined, but not performed by the converter or body filter.
 
 ## Example output
 
