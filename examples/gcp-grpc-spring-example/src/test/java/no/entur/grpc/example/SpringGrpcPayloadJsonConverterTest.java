@@ -3,13 +3,12 @@ package no.entur.grpc.example;
 import no.entur.logging.cloud.api.DevOpsLevel;
 import no.entur.logging.cloud.logback.logstash.test.junit.CaptureLogStatements;
 import no.entur.logging.cloud.logback.logstash.test.junit.LogStatements;
-import no.entur.logging.cloud.rr.grpc.filter.GrpcPayloadFilter;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters;
-import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonMapper;
+import no.entur.logging.cloud.rr.grpc.mapper.JsonFormatGrpcPayloadJsonConverter;
+import no.entur.logging.cloud.rr.grpc.mapper.ProtobufJsonWriterGrpcPayloadJsonConverter;
 import org.entur.grpc.example.GreetingRequest;
 import org.entur.grpc.example.GreetingServiceGrpc;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -17,26 +16,25 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.test.annotation.DirtiesContext;
 
 /**
- * Payload mappers per method: protobuf-to-json (with a payload filter), a custom mapper and the default mapper.
+ * Payload converters per method: protobuf-to-json (with a payload filter), JsonFormat, a custom converter and the default mapper.
  */
 @SpringBootTest
 @DirtiesContext
 @CaptureLogStatements(level = DevOpsLevel.DEBUG, value = {"no.entur", "org.entur"})
-public class SpringGrpcPayloadJsonMapperTest extends SpringAbstractGrpcTest {
+public class SpringGrpcPayloadJsonConverterTest extends SpringAbstractGrpcTest {
 
 	@TestConfiguration
 	static class Config {
 
 		@Bean
 		@Primary
-		public GrpcServerLoggingFilters payloadMapperLoggingFilters(@Qualifier("protobufToJsonGrpcPayloadJsonMapper") GrpcPayloadJsonMapper protobufToJson) {
-			GrpcPayloadJsonMapper custom = (m, filter) -> "{\"message\":\"custom\"}";
-
+		public GrpcServerLoggingFilters payloadConverterLoggingFilters(ProtobufJsonWriterGrpcPayloadJsonConverter protobufToJson, JsonFormatGrpcPayloadJsonConverter jsonFormat) {
 			return GrpcServerLoggingFilters.newBuilder()
 					.classicDefaultLogging()
-					.payloadJsonMapperForService(GreetingServiceGrpc.SERVICE_NAME, protobufToJson, GreetingServiceGrpc.getGreeting1Method())
-					.payloadFilterForService(GreetingServiceGrpc.SERVICE_NAME, GrpcPayloadFilter.newBuilder().withAnonymizeKeys("message").build(), GreetingServiceGrpc.getGreeting1Method())
-					.payloadJsonMapperForService(GreetingServiceGrpc.SERVICE_NAME, custom, GreetingServiceGrpc.getGreeting5Method())
+					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, protobufToJson, GreetingServiceGrpc.getGreeting1Method())
+					.payloadFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withAnonymizeKeys("message"), GreetingServiceGrpc.getGreeting1Method())
+					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, jsonFormat, GreetingServiceGrpc.getSummaryLoggingMethod())
+					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, message -> "{\"message\":\"custom\"}", GreetingServiceGrpc.getGreeting5Method())
 					.build();
 		}
 	}
@@ -44,7 +42,7 @@ public class SpringGrpcPayloadJsonMapperTest extends SpringAbstractGrpcTest {
 	private final GreetingRequest request = GreetingRequest.newBuilder().setMessage("secret").build();
 
 	@Test
-	public void testProtobufToJsonMapper(LogStatements statements) throws InterruptedException {
+	public void testProtobufToJsonConverter(LogStatements statements) throws InterruptedException {
 		GreetingServiceGrpc.GreetingServiceBlockingStub stub = stub();
 		try {
 			stub.greeting1(request);
@@ -55,7 +53,7 @@ public class SpringGrpcPayloadJsonMapperTest extends SpringAbstractGrpcTest {
 	}
 
 	@Test
-	public void testCustomMapper(LogStatements statements) throws InterruptedException {
+	public void testCustomConverter(LogStatements statements) throws InterruptedException {
 		GreetingServiceGrpc.GreetingServiceBlockingStub stub = stub();
 		try {
 			stub.greeting5(request);
@@ -63,6 +61,17 @@ public class SpringGrpcPayloadJsonMapperTest extends SpringAbstractGrpcTest {
 			shutdown(stub);
 		}
 		assertRequestMessage(statements, "custom");
+	}
+
+	@Test
+	public void testJsonFormatConverter(LogStatements statements) throws InterruptedException {
+		GreetingServiceGrpc.GreetingServiceBlockingStub stub = stub();
+		try {
+			stub.summaryLogging(request);
+		} finally {
+			shutdown(stub);
+		}
+		assertRequestMessage(statements, "secret");
 	}
 
 	@Test

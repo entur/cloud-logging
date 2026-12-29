@@ -2,6 +2,7 @@ package no.entur.logging.cloud.rr.grpc.mapper;
 
 import com.google.protobuf.MessageOrBuilder;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcPayloadFilter;
+import no.entur.protobuf.json.AbstractProtobufJsonWriterBuilder;
 import no.entur.protobuf.json.ProtobufJsonWriter;
 import tools.jackson.core.JsonGenerator;
 
@@ -11,7 +12,7 @@ import tools.jackson.core.JsonGenerator;
  * The default is {@linkplain TranscodingProtobufJsonWriterFactory}. On Java 24+, the faster accessor writer can be used instead, i.e.
  *
  * <pre>
- * filter -&gt; filter.configure(AccessorProtobufJsonWriter.newBuilder().withTypeRegistry(typeRegistry).withMaxSize(maxSize)).build()
+ * filter -&gt; ProtobufJsonWriterFactory.configure(AccessorProtobufJsonWriter.newBuilder().withTypeRegistry(typeRegistry).withMaxSize(maxSize), filter).build()
  * </pre>
  */
 
@@ -26,5 +27,27 @@ public interface ProtobufJsonWriterFactory {
      */
 
     ProtobufJsonWriter<MessageOrBuilder, JsonGenerator> create(GrpcPayloadFilter filter);
+
+    /**
+     * Apply a payload filter to a protobuf-to-json writer builder.
+     *
+     * @param builder writer builder
+     * @param filter  payload filter
+     * @param <B>     builder type
+     * @return the builder
+     */
+
+    static <B extends AbstractProtobufJsonWriterBuilder<B>> B configure(B builder, GrpcPayloadFilter filter) {
+        if (!filter.getAnonymizePaths().isEmpty()) {
+            builder.withAnonymizePaths(filter.getAnonymizePaths());
+        }
+        if (!filter.getPrunePaths().isEmpty()) {
+            builder.withPrunePaths(filter.getPrunePaths());
+        }
+        if (filter.getMaxStringLength() != -1) {
+            builder.withMaxStringLength(filter.getMaxStringLength());
+        }
+        return builder;
+    }
 
 }

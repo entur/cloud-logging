@@ -177,7 +177,6 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 	}
 
 	public GrpcLoggingClientInterceptor(GrpcSink sink, GrpcClientLoggingFilters filters, GrpcMetadataJsonMapper metadataJsonMapper, GrpcPayloadJsonMapper payloadJsonMapper, boolean deferredBodyMapping, boolean deferBodyMappingToEncoder) {
-		filters.validatePayloadFilters(payloadJsonMapper);
 		this.sink = sink;
 		this.filters = filters;
 		this.metadataJsonMapper = metadataJsonMapper;
@@ -202,7 +201,8 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 			return next.newCall(method, callOptions);
 		}
 
-		final GrpcPayloadJsonMapper payloadMapper = filter.getPayloadJsonMapper() != null ? filter.getPayloadJsonMapper() : payloadJsonMapper;
+		final GrpcPayloadJsonMapper requestPayloadMapper = filter.getRequestPayloadJsonMapper() != null ? filter.getRequestPayloadJsonMapper() : payloadJsonMapper;
+		final GrpcPayloadJsonMapper responsePayloadMapper = filter.getResponsePayloadJsonMapper() != null ? filter.getResponsePayloadJsonMapper() : payloadJsonMapper;
 
 		AtomicInteger requestCounter = new AtomicInteger();
 
@@ -256,12 +256,12 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 								int count = responseCounter.incrementAndGet();
 
 								GrpcPayload payload;
-								if (isDeferredBodyMapping(m, payloadMapper)) {
-									payload = new GrpcPayload(m, filter.getResponsePayloadFilter(), filter.getResponseBodyFilter(), payloadMapper, deferBodyMappingToEncoder);
+								if (isDeferredBodyMapping(m, responsePayloadMapper)) {
+									payload = new GrpcPayload(m, filter.getResponseBodyFilter(), responsePayloadMapper, deferBodyMappingToEncoder);
 								} else {
 									String body = null;
 									try {
-										body = payloadMapper.map(m, filter.getResponsePayloadFilter(), filter.getResponseBodyFilter());
+										body = responsePayloadMapper.map(m, filter.getResponseBodyFilter());
 									} catch (Throwable e) {
 										// came from others, log as info
 										log.info("Cannot format protobuf response message", e);
@@ -347,12 +347,12 @@ public class GrpcLoggingClientInterceptor implements ClientInterceptor {
 					int count = requestCounter.incrementAndGet();
 
 					GrpcPayload payload;
-					if (isDeferredBodyMapping(m, payloadMapper)) {
-						payload = new GrpcPayload(m, filter.getRequestPayloadFilter(), filter.getRequestBodyFilter(), payloadMapper, deferBodyMappingToEncoder);
+					if (isDeferredBodyMapping(m, requestPayloadMapper)) {
+						payload = new GrpcPayload(m, filter.getRequestBodyFilter(), requestPayloadMapper, deferBodyMappingToEncoder);
 					} else {
 						String body = null;
 						try {
-							body = payloadMapper.map(m, filter.getRequestPayloadFilter(), filter.getRequestBodyFilter());
+							body = requestPayloadMapper.map(m, filter.getRequestBodyFilter());
 						} catch (Throwable e) {
 							// came from us, so log as warn
 							log.warn("Cannot format protobuf request message", e);

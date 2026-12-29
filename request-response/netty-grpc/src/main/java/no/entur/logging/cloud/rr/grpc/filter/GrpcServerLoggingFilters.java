@@ -1,6 +1,7 @@
 package no.entur.logging.cloud.rr.grpc.filter;
 
 import io.grpc.MethodDescriptor;
+import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonMapper;
 
 import java.util.Collections;
@@ -8,6 +9,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 public class GrpcServerLoggingFilters {
 
@@ -33,104 +35,123 @@ public class GrpcServerLoggingFilters {
 		}
 
 		/**
-		 * Filter request and response payloads of all services, unless another payload filter is configured for the service or method.
+		 * Set the payload converter for all services, unless another converter is configured for the service or method.
+		 * If no converter is configured, payloads are mapped by the {@linkplain GrpcPayloadJsonMapper} of the logging interceptor.
 		 *
-		 * @param filter payload filter
+		 * @param converter protobuf to JSON converter
 		 * @return this builder
 		 */
 
-		public Builder defaultPayloadFilter(GrpcPayloadFilter filter) {
+		public Builder defaultPayloadConverter(GrpcPayloadJsonConverter converter) {
+			filters.setDefaultPayloadConverter(converter);
+			return this;
+		}
+
+		/**
+		 * Set the payload converter for a service, independently of the logging configured for the service.
+		 *
+		 * @param serviceName service name
+		 * @param converter protobuf to JSON converter
+		 * @return this builder
+		 */
+
+		public Builder payloadConverterForService(String serviceName, GrpcPayloadJsonConverter converter) {
+			return payloadConverterForService(serviceName, converter, Collections.emptySet());
+		}
+
+		public Builder payloadConverterForService(String serviceName, GrpcPayloadJsonConverter converter, String ... methods) {
+			return payloadConverterForService(serviceName, converter, toSet(methods));
+		}
+
+		public Builder payloadConverterForService(String serviceName, GrpcPayloadJsonConverter converter, MethodDescriptor ... methods) {
+			return payloadConverterForService(serviceName, converter, toSet(methods));
+		}
+
+		/**
+		 * Set the payload converter for a service or some of its methods. The most specific converter applies:
+		 * method, service, then default.
+		 *
+		 * @param serviceName service name
+		 * @param converter protobuf to JSON converter
+		 * @param methods method names, or empty for the whole service
+		 * @return this builder
+		 */
+
+		public Builder payloadConverterForService(String serviceName, GrpcPayloadJsonConverter converter, Set<String> methods) {
+			filters.putPayloadConverter(serviceName, methods, converter);
+			return this;
+		}
+
+		/**
+		 * Filter request and response payloads of all services, unless another payload filter is configured for the service or method.
+		 * Requires a payload converter which supports filtering, see {@linkplain GrpcPayloadJsonConverter#isFilteringSupported()}.
+		 *
+		 * @param filter defines the payload filter, i.e. {@code filter -> filter.withAnonymizeKeys("password")}
+		 * @return this builder
+		 */
+
+		public Builder defaultPayloadFilter(Consumer<GrpcPayloadFilter.Builder> filter) {
 			return defaultPayloadFilter(filter, filter);
 		}
 
-		public Builder defaultPayloadFilter(GrpcPayloadFilter requestFilter, GrpcPayloadFilter responseFilter) {
-			filters.setDefaultPayloadFilters(requestFilter, responseFilter);
+		/**
+		 * Filter request and/or response payloads of all services, unless another payload filter is configured for the service or method.
+		 *
+		 * @param requestFilter defines the request payload filter, or null for none
+		 * @param responseFilter defines the response payload filter, or null for none
+		 * @return this builder
+		 */
+
+		public Builder defaultPayloadFilter(Consumer<GrpcPayloadFilter.Builder> requestFilter, Consumer<GrpcPayloadFilter.Builder> responseFilter) {
+			filters.setDefaultPayloadFilters(toFilter(requestFilter), toFilter(responseFilter));
 			return this;
 		}
 
 		/**
 		 * Filter request and response payloads of a service, independently of the logging configured for the service.
+		 * Requires a payload converter which supports filtering, see {@linkplain GrpcPayloadJsonConverter#isFilteringSupported()}.
 		 *
 		 * @param serviceName service name
-		 * @param filter payload filter
+		 * @param filter defines the payload filter, i.e. {@code filter -> filter.withAnonymizeKeys("password")}
 		 * @return this builder
 		 */
 
-		public Builder payloadFilterForService(String serviceName, GrpcPayloadFilter filter) {
+		public Builder payloadFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> filter) {
 			return payloadFilterForService(serviceName, filter, filter, Collections.emptySet());
 		}
 
-		public Builder payloadFilterForService(String serviceName, GrpcPayloadFilter filter, String ... methods) {
+		public Builder payloadFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> filter, String ... methods) {
 			return payloadFilterForService(serviceName, filter, filter, toSet(methods));
 		}
 
-		public Builder payloadFilterForService(String serviceName, GrpcPayloadFilter filter, MethodDescriptor ... methods) {
+		public Builder payloadFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> filter, MethodDescriptor ... methods) {
 			return payloadFilterForService(serviceName, filter, filter, toSet(methods));
 		}
 
 		/**
 		 * Filter request and/or response payloads of a service or some of its methods, independently of the logging configured
-		 * for the service or methods. The most specific payload filter applies: method, service, then default.
+		 * for the service or methods. The most specific payload filter applies (filters are not combined): method, service, then default.
+		 * An empty definition turns filtering off.
 		 *
 		 * @param serviceName service name
-		 * @param requestFilter request payload filter, or null to fall back to the service (or default) request payload filter
-		 * @param responseFilter response payload filter, or null to fall back to the service (or default) response payload filter
+		 * @param requestFilter defines the request payload filter, or null to fall back to the service (or default) request payload filter
+		 * @param responseFilter defines the response payload filter, or null to fall back to the service (or default) response payload filter
 		 * @param methods method names, or empty for the whole service
 		 * @return this builder
 		 */
 
-		public Builder payloadFilterForService(String serviceName, GrpcPayloadFilter requestFilter, GrpcPayloadFilter responseFilter, Set<String> methods) {
-			filters.putPayloadFilters(serviceName, methods, requestFilter, responseFilter);
+		public Builder payloadFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> requestFilter, Consumer<GrpcPayloadFilter.Builder> responseFilter, Set<String> methods) {
+			filters.putPayloadFilters(serviceName, methods, toFilter(requestFilter), toFilter(responseFilter));
 			return this;
 		}
 
-		/**
-		 * Set the message to JSON mapper for all services, unless another mapper is configured for the service or method.
-		 * The default is the mapper of the logging interceptor, i.e. the {@linkplain GrpcPayloadJsonMapper} bean.
-		 *
-		 * @param mapper message to JSON mapper
-		 * @return this builder
-		 */
-
-		public Builder defaultPayloadJsonMapper(GrpcPayloadJsonMapper mapper) {
-			filters.setDefaultPayloadJsonMapper(mapper);
-			return this;
-		}
-
-		/**
-		 * Set the message to JSON mapper for a service, independently of the logging configured for the service.
-		 * Payload filters require a mapper which supports them, see {@linkplain GrpcPayloadJsonMapper#isPayloadFilterSupported()}.
-		 *
-		 * @param serviceName service name
-		 * @param mapper message to JSON mapper
-		 * @return this builder
-		 */
-
-		public Builder payloadJsonMapperForService(String serviceName, GrpcPayloadJsonMapper mapper) {
-			return payloadJsonMapperForService(serviceName, mapper, Collections.emptySet());
-		}
-
-		public Builder payloadJsonMapperForService(String serviceName, GrpcPayloadJsonMapper mapper, String ... methods) {
-			return payloadJsonMapperForService(serviceName, mapper, toSet(methods));
-		}
-
-		public Builder payloadJsonMapperForService(String serviceName, GrpcPayloadJsonMapper mapper, MethodDescriptor ... methods) {
-			return payloadJsonMapperForService(serviceName, mapper, toSet(methods));
-		}
-
-		/**
-		 * Set the message to JSON mapper for a service or some of its methods. The most specific mapper applies:
-		 * method, service, then default.
-		 *
-		 * @param serviceName service name
-		 * @param mapper message to JSON mapper
-		 * @param methods method names, or empty for the whole service
-		 * @return this builder
-		 */
-
-		public Builder payloadJsonMapperForService(String serviceName, GrpcPayloadJsonMapper mapper, Set<String> methods) {
-			filters.putPayloadJsonMapper(serviceName, methods, mapper);
-			return this;
+		private static GrpcPayloadFilter toFilter(Consumer<GrpcPayloadFilter.Builder> consumer) {
+			if (consumer == null) {
+				return null;
+			}
+			GrpcPayloadFilter.Builder builder = GrpcPayloadFilter.newBuilder();
+			consumer.accept(builder);
+			return builder.build();
 		}
 
 		public Builder requestSummaryLoggingForService(String serviceName) {
@@ -247,6 +268,13 @@ public class GrpcServerLoggingFilters {
 			return objects;
 		}
 
+		/**
+		 * Build the filters.
+		 *
+		 * @return filters
+		 * @throws IllegalStateException if a payload filter applies to logged payloads, but the payload converter does not support filtering
+		 */
+
 		public GrpcServerLoggingFilters build() {
 			if(filters.getDefaultLogFilter() == null) {
 				throw new IllegalStateException("Expected default behaviour");
@@ -318,22 +346,6 @@ public class GrpcServerLoggingFilters {
 		}
 
 		return defaultFilter;
-	}
-
-	/**
-	 * Check that payloads are not logged unfiltered, i.e. that the mapper supports payload filters wherever a payload filter
-	 * applies to logged payloads. Invoked by the logging interceptor when it is created.
-	 *
-	 * @param defaultMapper mapper for services and methods without a configured mapper
-	 * @throws IllegalStateException if a payload filter is configured for a mapper which does not support it
-	 */
-
-	public void validatePayloadFilters(GrpcPayloadJsonMapper defaultMapper) {
-		GrpcServiceMethodLogFilters.validatePayloadFilters(defaultFilter, null, null, defaultMapper);
-		serviceFilters.forEach((serviceName, filter) -> {
-			GrpcServiceMethodLogFilters.validatePayloadFilters(filter.serviceFilter, serviceName, null, defaultMapper);
-			filter.methodFilters.forEach((methodName, methodFilter) -> GrpcServiceMethodLogFilters.validatePayloadFilters(methodFilter, serviceName, methodName, defaultMapper));
-		});
 	}
 
 }

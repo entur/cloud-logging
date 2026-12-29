@@ -116,16 +116,15 @@ public class GrpcLogFilter {
     protected final GrpcBodyFilter requestBodyFilter;
     protected final GrpcBodyFilter responseBodyFilter;
 
-    protected final GrpcPayloadFilter requestPayloadFilter;
-    protected final GrpcPayloadFilter responsePayloadFilter;
-
-    protected final GrpcPayloadJsonMapper payloadJsonMapper;
+    // null for the mapper of the logging interceptor
+    protected final GrpcPayloadJsonMapper requestPayloadJsonMapper;
+    protected final GrpcPayloadJsonMapper responsePayloadJsonMapper;
 
     public GrpcLogFilter(boolean connect, boolean disconnect, boolean request, boolean response, GrpcMetadataFilter requestMetadataFilter, GrpcMetadataFilter responseMetadataFilter, GrpcBodyFilter requestBodyFilter, GrpcBodyFilter responseBodyFilter) {
-        this(connect, disconnect, request, response, requestMetadataFilter, responseMetadataFilter, requestBodyFilter, responseBodyFilter, GrpcPayloadFilter.NONE, GrpcPayloadFilter.NONE, null);
+        this(connect, disconnect, request, response, requestMetadataFilter, responseMetadataFilter, requestBodyFilter, responseBodyFilter, null, null);
     }
 
-    public GrpcLogFilter(boolean connect, boolean disconnect, boolean request, boolean response, GrpcMetadataFilter requestMetadataFilter, GrpcMetadataFilter responseMetadataFilter, GrpcBodyFilter requestBodyFilter, GrpcBodyFilter responseBodyFilter, GrpcPayloadFilter requestPayloadFilter, GrpcPayloadFilter responsePayloadFilter, GrpcPayloadJsonMapper payloadJsonMapper) {
+    public GrpcLogFilter(boolean connect, boolean disconnect, boolean request, boolean response, GrpcMetadataFilter requestMetadataFilter, GrpcMetadataFilter responseMetadataFilter, GrpcBodyFilter requestBodyFilter, GrpcBodyFilter responseBodyFilter, GrpcPayloadJsonMapper requestPayloadJsonMapper, GrpcPayloadJsonMapper responsePayloadJsonMapper) {
         this.connect = connect;
         this.disconnect = disconnect;
         this.request = request;
@@ -134,38 +133,20 @@ public class GrpcLogFilter {
         this.responseMetadataFilter = responseMetadataFilter;
         this.requestBodyFilter = requestBodyFilter;
         this.responseBodyFilter = responseBodyFilter;
-        this.requestPayloadFilter = requestPayloadFilter;
-        this.responsePayloadFilter = responsePayloadFilter;
-        this.payloadJsonMapper = payloadJsonMapper;
+        this.requestPayloadJsonMapper = requestPayloadJsonMapper;
+        this.responsePayloadJsonMapper = responsePayloadJsonMapper;
     }
 
     /**
-     * Copy this filter with other payload filters.
+     * Copy this filter with other payload mappers.
      *
-     * @param requestPayloadFilter  request payload filter
-     * @param responsePayloadFilter response payload filter
-     * @return new filter, or this if the payload filters are the same
+     * @param requestPayloadJsonMapper  mapper for request payloads, or null for the mapper of the logging interceptor
+     * @param responsePayloadJsonMapper mapper for response payloads, or null for the mapper of the logging interceptor
+     * @return new filter
      */
 
-    public GrpcLogFilter withPayloadFilters(GrpcPayloadFilter requestPayloadFilter, GrpcPayloadFilter responsePayloadFilter) {
-        if (this.requestPayloadFilter.equals(requestPayloadFilter) && this.responsePayloadFilter.equals(responsePayloadFilter)) {
-            return this;
-        }
-        return new GrpcLogFilter(connect, disconnect, request, response, requestMetadataFilter, responseMetadataFilter, requestBodyFilter, responseBodyFilter, requestPayloadFilter, responsePayloadFilter, payloadJsonMapper);
-    }
-
-    /**
-     * Copy this filter with another payload mapper.
-     *
-     * @param payloadJsonMapper message to JSON mapper, or null for the mapper of the logging interceptor
-     * @return new filter, or this if the mapper is the same
-     */
-
-    public GrpcLogFilter withPayloadJsonMapper(GrpcPayloadJsonMapper payloadJsonMapper) {
-        if (this.payloadJsonMapper == payloadJsonMapper) {
-            return this;
-        }
-        return new GrpcLogFilter(connect, disconnect, request, response, requestMetadataFilter, responseMetadataFilter, requestBodyFilter, responseBodyFilter, requestPayloadFilter, responsePayloadFilter, payloadJsonMapper);
+    public GrpcLogFilter withPayloadJsonMappers(GrpcPayloadJsonMapper requestPayloadJsonMapper, GrpcPayloadJsonMapper responsePayloadJsonMapper) {
+        return new GrpcLogFilter(connect, disconnect, request, response, requestMetadataFilter, responseMetadataFilter, requestBodyFilter, responseBodyFilter, requestPayloadJsonMapper, responsePayloadJsonMapper);
     }
 
     public boolean isDisconnect() {
@@ -204,21 +185,23 @@ public class GrpcLogFilter {
         return responseBodyFilter;
     }
 
-    public GrpcPayloadFilter getRequestPayloadFilter() {
-        return requestPayloadFilter;
-    }
+    /**
+     * Get the mapper for request payloads.
+     *
+     * @return mapper, or null for the mapper of the logging interceptor
+     */
 
-    public GrpcPayloadFilter getResponsePayloadFilter() {
-        return responsePayloadFilter;
+    public GrpcPayloadJsonMapper getRequestPayloadJsonMapper() {
+        return requestPayloadJsonMapper;
     }
 
     /**
-     * Get the payload mapper.
+     * Get the mapper for response payloads.
      *
-     * @return message to JSON mapper, or null for the mapper of the logging interceptor
+     * @return mapper, or null for the mapper of the logging interceptor
      */
 
-    public GrpcPayloadJsonMapper getPayloadJsonMapper() {
-        return payloadJsonMapper;
+    public GrpcPayloadJsonMapper getResponsePayloadJsonMapper() {
+        return responsePayloadJsonMapper;
     }
 }

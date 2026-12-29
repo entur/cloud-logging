@@ -27,25 +27,26 @@ The (per-path) supported logging modes are
 The only built-in path matcher is a prefix matcher, supply a custom `GrpcLogFilterPathMatcher` for more advanced
 matching, i.e. using Spring's Antmatcher.
 
-### Payload mapper
-Payloads are converted to JSON by the `GrpcPayloadJsonMapper` of the interceptor, normally `DefaultGrpcPayloadJsonMapper`, which uses
-the standard protobuf converter (`JsonFormat`). Use `payloadJsonMapperForService(..)` or `defaultPayloadJsonMapper(..)` on
-`GrpcServerLoggingFilters` / `GrpcClientLoggingFilters` to plug in another implementation per service and/or method, i.e. your own or
-`ProtobufJsonWriterGrpcPayloadJsonMapper`, which uses [protobuf-to-json](https://github.com/entur/protobuf-to-json).
+### Payload converter
+Payloads are converted to JSON by the `GrpcPayloadJsonMapper` of the interceptor, normally using the standard protobuf converter (`JsonFormat`).
+Use `payloadConverterForService(..)` or `defaultPayloadConverter(..)` on `GrpcServerLoggingFilters` / `GrpcClientLoggingFilters` to set another
+`GrpcPayloadJsonConverter` per service and/or method, i.e. your own or `ProtobufJsonWriterGrpcPayloadJsonConverter`, which uses
+[protobuf-to-json](https://github.com/entur/protobuf-to-json).
 
 ### Payload filtering
-`ProtobufJsonWriterGrpcPayloadJsonMapper` can anonymize, prune and truncate fields while writing. Configure a
-`GrpcPayloadFilter` per service and/or method using `GrpcServerLoggingFilters` / `GrpcClientLoggingFilters`:
+Converters which support filtering (like `ProtobufJsonWriterGrpcPayloadJsonConverter`) can anonymize, prune and truncate fields. Define
+the payload filter per service and/or method:
 
 ```java
 GrpcServerLoggingFilters.newBuilder()
     .classicDefaultLogging()
-    .payloadJsonMapperForService(GreetingServiceGrpc.SERVICE_NAME, protobufToJsonMapper)
-    .payloadFilterForService(GreetingServiceGrpc.SERVICE_NAME, GrpcPayloadFilter.newBuilder().withAnonymizeKeys("message").build(), GreetingServiceGrpc.getGreeting1Method())
+    .payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, protobufToJsonConverter)
+    .payloadFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withAnonymizeKeys("message"), GreetingServiceGrpc.getGreeting1Method())
     .build();
 ```
 
-Payload filters and mappers are resolved independently of the logging mode, the most specific first: method, service, then default.
+Payload converters and filters are resolved independently of the logging mode, the most specific first: method, service, then default.
+Building the filters fails if a payload filter is configured for a converter which does not support filtering.
 
 ## Example output
 

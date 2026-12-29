@@ -39,7 +39,6 @@ public class GrpcPayloadFilterTest {
 
     @Test
     public void testInvalidConfigurationFailsOnBuild() {
-        assertThrows(IllegalArgumentException.class, () -> GrpcPayloadFilter.newBuilder().withAnonymizePaths("not a path").build());
         assertThrows(IllegalArgumentException.class, () -> GrpcPayloadFilter.newBuilder().withMaxStringLength(-2).build());
     }
 }

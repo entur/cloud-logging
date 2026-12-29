@@ -35,6 +35,6 @@ public class TranscodingProtobufJsonWriterFactory implements ProtobufJsonWriterF
                 .withTypeRegistry(typeRegistry)
                 .withMaxSize(maxSize);
 
-        return filter.configure(builder).build();
+        return ProtobufJsonWriterFactory.configure(builder, filter).build();
     }
 }

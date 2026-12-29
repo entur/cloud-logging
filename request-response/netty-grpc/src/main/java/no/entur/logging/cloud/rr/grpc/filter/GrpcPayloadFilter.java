@@ -1,8 +1,5 @@
 package no.entur.logging.cloud.rr.grpc.filter;
 
-import no.entur.protobuf.json.AbstractProtobufJsonWriterBuilder;
-import no.entur.protobuf.json.filter.JsonFilter;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -11,7 +8,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Filter applied while a gRPC payload is written as JSON (by protobuf-to-json):
+ * Defines how gRPC payloads are filtered. Applied by converters which support it, see
+ * {@linkplain no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter#isFilteringSupported()}:
  * <ul>
  *     <li>anonymize: keep the structure, but replace every scalar value with {@code "*"}</li>
  *     <li>prune: replace the whole value with {@code "[removed]"}</li>
@@ -92,12 +90,13 @@ public final class GrpcPayloadFilter {
 
         /**
          * @return the filter
-         * @throws IllegalArgumentException if a path is not valid, or the max string length is out of range
+         * @throws IllegalArgumentException if the max string length is out of range
          */
 
         public GrpcPayloadFilter build() {
-            // fail fast, rather than when the first message is written
-            new JsonFilter(maxStringLength, -1, anonymizePaths, prunePaths, JsonFilter.DEFAULT_ANONYMIZE_RAW_JSON_VALUE, JsonFilter.DEFAULT_PRUNE_RAW_JSON_VALUE, JsonFilter.DEFAULT_TRUNCATE_MESSAGE);
+            if (maxStringLength < -1) {
+                throw new IllegalArgumentException("Expected -1 or a non-negative max string length, got " + maxStringLength);
+            }
 
             return new GrpcPayloadFilter(new ArrayList<>(anonymizePaths), new ArrayList<>(prunePaths), maxStringLength);
         }
@@ -111,27 +110,6 @@ public final class GrpcPayloadFilter {
         this.anonymizePaths = Collections.unmodifiableList(anonymizePaths);
         this.prunePaths = Collections.unmodifiableList(prunePaths);
         this.maxStringLength = maxStringLength;
-    }
-
-    /**
-     * Apply this filter to a protobuf-to-json writer builder.
-     *
-     * @param builder writer builder
-     * @param <B>     builder type
-     * @return the builder
-     */
-
-    public <B extends AbstractProtobufJsonWriterBuilder<B>> B configure(B builder) {
-        if (!anonymizePaths.isEmpty()) {
-            builder.withAnonymizePaths(anonymizePaths);
-        }
-        if (!prunePaths.isEmpty()) {
-            builder.withPrunePaths(prunePaths);
-        }
-        if (maxStringLength != -1) {
-            builder.withMaxStringLength(maxStringLength);
-        }
-        return builder;
     }
 
     public List<String> getAnonymizePaths() {
