@@ -83,72 +83,102 @@ public class GrpcClientLoggingFilters {
 		}
 
 		/**
-		 * Filter request and response payloads of all services, unless another payload filter is configured for the service or method.
+		 * Filter request bodies of all services, unless another request body filter is configured for the service or method.
 		 * Requires a payload converter which supports filtering, see {@linkplain GrpcPayloadJsonConverter#isFilteringSupported()}.
 		 *
-		 * @param filter defines the payload filter, i.e. {@code filter -> filter.withAnonymizeKeys("password")}
+		 * @param filter defines the filter, i.e. {@code filter -> filter.withAnonymizeKeys("password")}
 		 * @return this builder
 		 */
 
-		public Builder defaultPayloadFilter(Consumer<GrpcPayloadFilter.Builder> filter) {
-			return defaultPayloadFilter(filter, filter);
-		}
-
-		/**
-		 * Filter request and/or response payloads of all services, unless another payload filter is configured for the service or method.
-		 *
-		 * @param requestFilter defines the request payload filter, or null for none
-		 * @param responseFilter defines the response payload filter, or null for none
-		 * @return this builder
-		 */
-
-		public Builder defaultPayloadFilter(Consumer<GrpcPayloadFilter.Builder> requestFilter, Consumer<GrpcPayloadFilter.Builder> responseFilter) {
-			filters.setDefaultPayloadFilters(toFilter(requestFilter), toFilter(responseFilter));
+		public Builder defaultRequestBodyFilter(Consumer<GrpcPayloadFilter.Builder> filter) {
+			filters.setDefaultRequestBodyFilter(toFilter(filter));
 			return this;
 		}
 
 		/**
-		 * Filter request and response payloads of a service, independently of the logging configured for the service.
-		 * Requires a payload converter which supports filtering, see {@linkplain GrpcPayloadJsonConverter#isFilteringSupported()}.
+		 * Filter request bodies of a service, independently of the logging configured for the service.
 		 *
 		 * @param serviceName service name
-		 * @param filter defines the payload filter, i.e. {@code filter -> filter.withAnonymizeKeys("password")}
+		 * @param filter defines the filter, i.e. {@code filter -> filter.withAnonymizeKeys("password")}
 		 * @return this builder
 		 */
 
-		public Builder payloadFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> filter) {
-			return payloadFilterForService(serviceName, filter, filter, Collections.emptySet());
+		public Builder requestBodyFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> filter) {
+			return requestBodyFilterForService(serviceName, filter, Collections.emptySet());
 		}
 
-		public Builder payloadFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> filter, String ... methods) {
-			return payloadFilterForService(serviceName, filter, filter, toSet(methods));
+		public Builder requestBodyFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> filter, String ... methods) {
+			return requestBodyFilterForService(serviceName, filter, toSet(methods));
 		}
 
-		public Builder payloadFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> filter, MethodDescriptor ... methods) {
-			return payloadFilterForService(serviceName, filter, filter, toSet(methods));
+		public Builder requestBodyFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> filter, MethodDescriptor ... methods) {
+			return requestBodyFilterForService(serviceName, filter, toSet(methods));
 		}
 
 		/**
-		 * Filter request and/or response payloads of a service or some of its methods, independently of the logging configured
-		 * for the service or methods. The most specific payload filter applies (filters are not combined): method, service, then default.
-		 * An empty definition turns filtering off.
+		 * Filter request bodies of a service or some of its methods, independently of the logging configured for the service or methods.
+		 * The most specific filter applies (filters are not combined): method, service, then default. An empty definition turns filtering off.
 		 *
 		 * @param serviceName service name
-		 * @param requestFilter defines the request payload filter, or null to fall back to the service (or default) request payload filter
-		 * @param responseFilter defines the response payload filter, or null to fall back to the service (or default) response payload filter
+		 * @param filter defines the filter
 		 * @param methods method names, or empty for the whole service
 		 * @return this builder
 		 */
 
-		public Builder payloadFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> requestFilter, Consumer<GrpcPayloadFilter.Builder> responseFilter, Set<String> methods) {
-			filters.putPayloadFilters(serviceName, methods, toFilter(requestFilter), toFilter(responseFilter));
+		public Builder requestBodyFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> filter, Set<String> methods) {
+			filters.putRequestBodyFilter(serviceName, methods, toFilter(filter));
+			return this;
+		}
+
+		/**
+		 * Filter response bodies of all services, unless another response body filter is configured for the service or method.
+		 * Requires a payload converter which supports filtering, see {@linkplain GrpcPayloadJsonConverter#isFilteringSupported()}.
+		 *
+		 * @param filter defines the filter, i.e. {@code filter -> filter.withAnonymizeKeys("password")}
+		 * @return this builder
+		 */
+
+		public Builder defaultResponseBodyFilter(Consumer<GrpcPayloadFilter.Builder> filter) {
+			filters.setDefaultResponseBodyFilter(toFilter(filter));
+			return this;
+		}
+
+		/**
+		 * Filter response bodies of a service, independently of the logging configured for the service.
+		 *
+		 * @param serviceName service name
+		 * @param filter defines the filter, i.e. {@code filter -> filter.withAnonymizeKeys("password")}
+		 * @return this builder
+		 */
+
+		public Builder responseBodyFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> filter) {
+			return responseBodyFilterForService(serviceName, filter, Collections.emptySet());
+		}
+
+		public Builder responseBodyFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> filter, String ... methods) {
+			return responseBodyFilterForService(serviceName, filter, toSet(methods));
+		}
+
+		public Builder responseBodyFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> filter, MethodDescriptor ... methods) {
+			return responseBodyFilterForService(serviceName, filter, toSet(methods));
+		}
+
+		/**
+		 * Filter response bodies of a service or some of its methods, independently of the logging configured for the service or methods.
+		 * The most specific filter applies (filters are not combined): method, service, then default. An empty definition turns filtering off.
+		 *
+		 * @param serviceName service name
+		 * @param filter defines the filter
+		 * @param methods method names, or empty for the whole service
+		 * @return this builder
+		 */
+
+		public Builder responseBodyFilterForService(String serviceName, Consumer<GrpcPayloadFilter.Builder> filter, Set<String> methods) {
+			filters.putResponseBodyFilter(serviceName, methods, toFilter(filter));
 			return this;
 		}
 
 		private static GrpcPayloadFilter toFilter(Consumer<GrpcPayloadFilter.Builder> consumer) {
-			if (consumer == null) {
-				return null;
-			}
 			GrpcPayloadFilter.Builder builder = GrpcPayloadFilter.newBuilder();
 			consumer.accept(builder);
 			return builder.build();
@@ -235,7 +265,7 @@ public class GrpcClientLoggingFilters {
 		 * Build the filters.
 		 *
 		 * @return filters
-		 * @throws IllegalStateException if a payload filter applies to logged payloads, but the payload converter does not support filtering
+		 * @throws IllegalStateException if a body filter applies to logged bodies, but the payload converter does not support filtering
 		 */
 
 		public GrpcClientLoggingFilters build() {

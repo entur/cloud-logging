@@ -12,9 +12,6 @@ import no.entur.logging.cloud.rr.grpc.mapper.GrpcStatusMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.JsonFormatGrpcPayloadJsonConverter;
 import no.entur.logging.cloud.rr.grpc.mapper.JsonPrinterFactory;
 import no.entur.logging.cloud.rr.grpc.mapper.JsonPrinterStatusMapper;
-import no.entur.logging.cloud.rr.grpc.mapper.ProtobufJsonWriterFactory;
-import no.entur.logging.cloud.rr.grpc.mapper.ProtobufJsonWriterGrpcPayloadJsonConverter;
-import no.entur.logging.cloud.rr.grpc.mapper.TranscodingProtobufJsonWriterFactory;
 import no.entur.logging.cloud.rr.grpc.mapper.TypeRegistryFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -72,12 +69,6 @@ public class RequestResponseGrpcAutoConfiguration extends AbstractRequestRespons
     }
 
     @Bean
-    @ConditionalOnMissingBean(ProtobufJsonWriterFactory.class)
-    public ProtobufJsonWriterFactory protobufJsonWriterFactory(JsonFormat.TypeRegistry typeRegistry) {
-        return new TranscodingProtobufJsonWriterFactory(typeRegistry, getMaxBodySize());
-    }
-
-    @Bean
     @ConditionalOnMissingBean(GrpcStatusMapper.class)
     public GrpcStatusMapper grpcStatusMapper(JsonFormat.TypeRegistry typeRegistry) {
         JsonFormat.Printer printer = JsonPrinterFactory.createPrinter(false, typeRegistry);
@@ -92,20 +83,13 @@ public class RequestResponseGrpcAutoConfiguration extends AbstractRequestRespons
         return new DefaultGrpcPayloadJsonMapper(printer, max, max / 2);
     }
 
-    // converters for use per service and/or method, see GrpcServerLoggingFilters and GrpcClientLoggingFilters
-
+    // for use per service and/or method, see GrpcServerLoggingFilters and GrpcClientLoggingFilters
     @Bean
     @ConditionalOnMissingBean(JsonFormatGrpcPayloadJsonConverter.class)
     public JsonFormatGrpcPayloadJsonConverter jsonFormatGrpcPayloadJsonConverter(JsonFormat.TypeRegistry typeRegistry) {
         JsonFormat.Printer printer = JsonPrinterFactory.createPrinter(false, typeRegistry);
         int max = getMaxBodySize();
         return new JsonFormatGrpcPayloadJsonConverter(printer, max, max / 2);
-    }
-
-    @Bean
-    @ConditionalOnMissingBean(ProtobufJsonWriterGrpcPayloadJsonConverter.class)
-    public ProtobufJsonWriterGrpcPayloadJsonConverter protobufJsonWriterGrpcPayloadJsonConverter(ProtobufJsonWriterFactory protobufJsonWriterFactory) {
-        return new ProtobufJsonWriterGrpcPayloadJsonConverter(protobufJsonWriterFactory, getMaxBodySize() / 2);
     }
 
     @Bean

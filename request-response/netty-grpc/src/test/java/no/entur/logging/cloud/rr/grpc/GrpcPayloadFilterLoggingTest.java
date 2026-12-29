@@ -1,5 +1,6 @@
 package no.entur.logging.cloud.rr.grpc;
 
+import com.google.protobuf.MessageOrBuilder;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.ServerInterceptors;
@@ -12,10 +13,8 @@ import no.entur.logging.cloud.rr.grpc.mapper.DefaultMetadataJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcMetadataJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonMapper;
-import no.entur.logging.cloud.rr.grpc.mapper.ProtobufJsonWriterFactory;
-import no.entur.logging.cloud.rr.grpc.mapper.ProtobufJsonWriterGrpcPayloadJsonConverter;
-import no.entur.logging.cloud.rr.grpc.mapper.ProtobufJsonWriterStatusMapper;
-import no.entur.logging.cloud.rr.grpc.mapper.TranscodingProtobufJsonWriterFactory;
+import no.entur.logging.cloud.rr.grpc.mapper.JsonPrinterFactory;
+import no.entur.logging.cloud.rr.grpc.mapper.JsonPrinterStatusMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.TypeRegistryFactory;
 import no.entur.logging.cloud.rr.grpc.message.GrpcConnect;
 import no.entur.logging.cloud.rr.grpc.message.GrpcDisconnect;
@@ -34,7 +33,7 @@ import java.util.stream.Collectors;
 import static com.google.common.truth.Truth.assertThat;
 
 /**
- * Payload converters and filters per method, for both the server and the client interceptor.
+ * Payload converters and body filters per method, for both the server and the client interceptor.
  */
 
 public class GrpcPayloadFilterLoggingTest {
@@ -76,14 +75,52 @@ public class GrpcPayloadFilterLoggingTest {
         }
     }
 
+    /**
+     * Converter with (just enough) filtering support for the message field.
+     */
+
+    private static class MessageFieldConverter implements GrpcPayloadJsonConverter {
+
+        private final GrpcPayloadFilter filter;
+
+        private MessageFieldConverter(GrpcPayloadFilter filter) {
+            this.filter = filter;
+        }
+
+        @Override
+        public String convert(MessageOrBuilder message) {
+            String value = (String) message.getField(message.getDescriptorForType().findFieldByName("message"));
+            if (filter.getPrunePaths().contains("$..message")) {
+                value = "[removed]";
+            } else if (filter.getAnonymizePaths().contains("$..message")) {
+                value = "*";
+            }
+            return "{\"message\":\"" + value + "\"}";
+        }
+
+        @Override
+        public boolean isFilteringSupported() {
+            return true;
+        }
+
+        @Override
+        public GrpcPayloadJsonConverter withFilter(GrpcPayloadFilter filter) {
+            return new MessageFieldConverter(filter);
+        }
+
+        @Override
+        public boolean isDeferrable(MessageOrBuilder message) {
+            return true;
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     public void testPayloadConverterAndFilterPerMethod(boolean deferredBodyMapping) throws Exception {
-        ProtobufJsonWriterFactory factory = new TranscodingProtobufJsonWriterFactory(TypeRegistryFactory.createDefaultTypeRegistry(), 1024);
         // greeting1 uses its own converter, and the other methods the mapper of the interceptors
         GrpcPayloadJsonMapper payloadJsonMapper = (m, filter) -> "\"standard\"";
-        GrpcPayloadJsonConverter greeting1Converter = new ProtobufJsonWriterGrpcPayloadJsonConverter(factory, 512);
-        GrpcMetadataJsonMapper metadataJsonMapper = new DefaultMetadataJsonMapper(new ProtobufJsonWriterStatusMapper(factory.create(GrpcPayloadFilter.NONE)), new HashMap<>());
+        GrpcPayloadJsonConverter greeting1Converter = new MessageFieldConverter(GrpcPayloadFilter.NONE);
+        GrpcMetadataJsonMapper metadataJsonMapper = new DefaultMetadataJsonMapper(new JsonPrinterStatusMapper(JsonPrinterFactory.createPrinter(false, TypeRegistryFactory.createDefaultTypeRegistry())), new HashMap<>());
 
 
         CapturingGrpcSink serverSink = new CapturingGrpcSink();
@@ -95,7 +132,8 @@ public class GrpcPayloadFilterLoggingTest {
                 .withFilters(GrpcServerLoggingFilters.newBuilder()
                         .classicDefaultLogging()
                         .payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, greeting1Converter, GreetingServiceGrpc.getGreeting1Method())
-                        .payloadFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withAnonymizeKeys("message"), GreetingServiceGrpc.getGreeting1Method())
+                        .requestBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withAnonymizeKeys("message"), GreetingServiceGrpc.getGreeting1Method())
+                        .responseBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withPruneKeys("message"), GreetingServiceGrpc.getGreeting1Method())
                         .build())
                 .build();
 
@@ -108,7 +146,8 @@ public class GrpcPayloadFilterLoggingTest {
                 .withFilters(GrpcClientLoggingFilters.newBuilder()
                         .classicDefaultLogging()
                         .payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, greeting1Converter, GreetingServiceGrpc.getGreeting1Method())
-                        .payloadFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withPruneKeys("message"), GreetingServiceGrpc.getGreeting1Method())
+                        .requestBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withPruneKeys("message"), GreetingServiceGrpc.getGreeting1Method())
+                        .responseBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withAnonymizeKeys("message"), GreetingServiceGrpc.getGreeting1Method())
                         .build())
                 .build();
 
@@ -134,18 +173,18 @@ public class GrpcPayloadFilterLoggingTest {
             server.shutdownNow();
         }
 
-        // greeting1 is deferred until the body is read below, with its payload filter
+        // greeting1 is deferred until the body is read below, with its body filter
         assertThat(serverSink.requests.get(0).getPayload().isMapped()).isEqualTo(!deferredBodyMapping);
         assertThat(serverSink.responses.get(0).getPayload().isMapped()).isEqualTo(!deferredBodyMapping);
         assertThat(clientSink.requests.get(0).getPayload().isMapped()).isEqualTo(!deferredBodyMapping);
         assertThat(clientSink.responses.get(0).getPayload().isMapped()).isEqualTo(!deferredBodyMapping);
 
         assertThat(serverSink.requestBodies()).containsExactly("{\"message\":\"*\"}", "\"standard\"").inOrder();
-        assertThat(serverSink.responseBodies().get(0)).contains("\"message\":\"*\"");
+        assertThat(serverSink.responseBodies().get(0)).isEqualTo("{\"message\":\"[removed]\"}");
         assertThat(serverSink.responseBodies().get(1)).isEqualTo("\"standard\"");
 
         assertThat(clientSink.requestBodies()).containsExactly("{\"message\":\"[removed]\"}", "\"standard\"").inOrder();
-        assertThat(clientSink.responseBodies().get(0)).contains("\"message\":\"[removed]\"");
+        assertThat(clientSink.responseBodies().get(0)).isEqualTo("{\"message\":\"*\"}");
         assertThat(clientSink.responseBodies().get(1)).isEqualTo("\"standard\"");
     }
 }

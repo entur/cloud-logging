@@ -31,7 +31,7 @@ public interface GrpcPayloadJsonConverter {
     String convert(MessageOrBuilder message) throws IOException;
 
     /**
-     * Check whether this converter supports filtering. If not, configuring a payload filter for it fails.
+     * Check whether this converter supports filtering. If not, configuring a request or response body filter for it fails.
      *
      * @return true if {@linkplain #withFilter(GrpcPayloadFilter)} is supported
      */

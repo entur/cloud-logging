@@ -28,25 +28,25 @@ The only built-in path matcher is a prefix matcher, supply a custom `GrpcLogFilt
 matching, i.e. using Spring's Antmatcher.
 
 ### Payload converter
-Payloads are converted to JSON by the `GrpcPayloadJsonMapper` of the interceptor, normally using the standard protobuf converter (`JsonFormat`).
-Use `payloadConverterForService(..)` or `defaultPayloadConverter(..)` on `GrpcServerLoggingFilters` / `GrpcClientLoggingFilters` to set another
-`GrpcPayloadJsonConverter` per service and/or method, i.e. your own or `ProtobufJsonWriterGrpcPayloadJsonConverter`, which uses
-[protobuf-to-json](https://github.com/entur/protobuf-to-json).
+Request and response bodies are converted to JSON by the `GrpcPayloadJsonMapper` of the interceptor, normally using the standard protobuf
+converter (`JsonFormat`). Use `payloadConverterForService(..)` or `defaultPayloadConverter(..)` on `GrpcServerLoggingFilters` /
+`GrpcClientLoggingFilters` to plug in your own `GrpcPayloadJsonConverter` per service and/or method.
 
-### Payload filtering
-Converters which support filtering (like `ProtobufJsonWriterGrpcPayloadJsonConverter`) can anonymize, prune and truncate fields. Define
-the payload filter per service and/or method:
+### Request and response body filtering
+Converters which support filtering can anonymize, prune and truncate fields. The standard converter does not. Define the filters per
+service and/or method:
 
 ```java
 GrpcServerLoggingFilters.newBuilder()
     .classicDefaultLogging()
-    .payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, protobufToJsonConverter)
-    .payloadFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withAnonymizeKeys("message"), GreetingServiceGrpc.getGreeting1Method())
+    .payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, myFilteringConverter)
+    .requestBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withAnonymizeKeys("message"))
+    .responseBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withMaxStringLength(1024), GreetingServiceGrpc.getGreeting1Method())
     .build();
 ```
 
-Payload converters and filters are resolved independently of the logging mode, the most specific first: method, service, then default.
-Building the filters fails if a payload filter is configured for a converter which does not support filtering.
+Converters and filters are resolved independently of the logging mode, the most specific first: method, service, then default.
+Building the filters fails if a body filter is configured for a converter which does not support filtering.
 
 ## Example output
 

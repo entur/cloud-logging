@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Defines how gRPC payloads are filtered. Applied by converters which support it, see
+ * Defines how a request or response body is filtered. Applied by converters which support it, see
  * {@linkplain no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter#isFilteringSupported()}:
  * <ul>
  *     <li>anonymize: keep the structure, but replace every scalar value with {@code "*"}</li>

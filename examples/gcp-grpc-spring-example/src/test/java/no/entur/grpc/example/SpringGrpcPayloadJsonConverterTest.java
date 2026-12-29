@@ -1,11 +1,13 @@
 package no.entur.grpc.example;
 
+import com.google.protobuf.MessageOrBuilder;
 import no.entur.logging.cloud.api.DevOpsLevel;
 import no.entur.logging.cloud.logback.logstash.test.junit.CaptureLogStatements;
 import no.entur.logging.cloud.logback.logstash.test.junit.LogStatements;
+import no.entur.logging.cloud.rr.grpc.filter.GrpcPayloadFilter;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters;
+import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
 import no.entur.logging.cloud.rr.grpc.mapper.JsonFormatGrpcPayloadJsonConverter;
-import no.entur.logging.cloud.rr.grpc.mapper.ProtobufJsonWriterGrpcPayloadJsonConverter;
 import org.entur.grpc.example.GreetingRequest;
 import org.entur.grpc.example.GreetingServiceGrpc;
 import org.junit.jupiter.api.Test;
@@ -16,23 +18,62 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.test.annotation.DirtiesContext;
 
 /**
- * Payload converters per method: protobuf-to-json (with a payload filter), JsonFormat, a custom converter and the default mapper.
+ * Payload converters per method: a custom converter with a request body filter, JsonFormat, a custom converter without filtering and the default mapper.
  */
 @SpringBootTest
 @DirtiesContext
 @CaptureLogStatements(level = DevOpsLevel.DEBUG, value = {"no.entur", "org.entur"})
 public class SpringGrpcPayloadJsonConverterTest extends SpringAbstractGrpcTest {
 
+	/**
+	 * Converter with (just enough) filtering support for the message field.
+	 */
+
+	private static class MessageFieldConverter implements GrpcPayloadJsonConverter {
+
+		private final GrpcPayloadFilter filter;
+
+		private MessageFieldConverter(GrpcPayloadFilter filter) {
+			this.filter = filter;
+		}
+
+		@Override
+		public String convert(MessageOrBuilder message) {
+			String value = (String) message.getField(message.getDescriptorForType().findFieldByName("message"));
+			if (filter.getPrunePaths().contains("$..message")) {
+				value = "[removed]";
+			} else if (filter.getAnonymizePaths().contains("$..message")) {
+				value = "*";
+			}
+			return "{\"message\":\"" + value + "\"}";
+		}
+
+		@Override
+		public boolean isFilteringSupported() {
+			return true;
+		}
+
+		@Override
+		public GrpcPayloadJsonConverter withFilter(GrpcPayloadFilter filter) {
+			return new MessageFieldConverter(filter);
+		}
+
+		@Override
+		public boolean isDeferrable(MessageOrBuilder message) {
+			return true;
+		}
+	}
+
 	@TestConfiguration
 	static class Config {
 
 		@Bean
 		@Primary
-		public GrpcServerLoggingFilters payloadConverterLoggingFilters(ProtobufJsonWriterGrpcPayloadJsonConverter protobufToJson, JsonFormatGrpcPayloadJsonConverter jsonFormat) {
+		public GrpcServerLoggingFilters payloadConverterLoggingFilters(JsonFormatGrpcPayloadJsonConverter jsonFormat) {
 			return GrpcServerLoggingFilters.newBuilder()
 					.classicDefaultLogging()
-					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, protobufToJson, GreetingServiceGrpc.getGreeting1Method())
-					.payloadFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withAnonymizeKeys("message"), GreetingServiceGrpc.getGreeting1Method())
+					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, new MessageFieldConverter(GrpcPayloadFilter.NONE), GreetingServiceGrpc.getGreeting1Method())
+					.requestBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withAnonymizeKeys("message"), GreetingServiceGrpc.getGreeting1Method())
 					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, jsonFormat, GreetingServiceGrpc.getSummaryLoggingMethod())
 					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, message -> "{\"message\":\"custom\"}", GreetingServiceGrpc.getGreeting5Method())
 					.build();
@@ -42,7 +83,7 @@ public class SpringGrpcPayloadJsonConverterTest extends SpringAbstractGrpcTest {
 	private final GreetingRequest request = GreetingRequest.newBuilder().setMessage("secret").build();
 
 	@Test
-	public void testProtobufToJsonConverter(LogStatements statements) throws InterruptedException {
+	public void testFilteringConverter(LogStatements statements) throws InterruptedException {
 		GreetingServiceGrpc.GreetingServiceBlockingStub stub = stub();
 		try {
 			stub.greeting1(request);
@@ -50,6 +91,10 @@ public class SpringGrpcPayloadJsonConverterTest extends SpringAbstractGrpcTest {
 			shutdown(stub);
 		}
 		assertRequestMessage(statements, "*");
+
+		// only the request body is filtered
+		LogStatements http = statements.forLogger("no.entur.logging.cloud");
+		http.get(http.size() - 1).assertThatHttpBody().field("message").isEqualTo("Hello");
 	}
 
 	@Test

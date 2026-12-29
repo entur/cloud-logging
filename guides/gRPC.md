@@ -218,28 +218,22 @@ Also create your own beans for
 * `GrpcMetadataJsonMapper`
 * `GrpcServerLoggingFilters`
 * `GrpcClientLoggingFilters`
-* `ProtobufJsonWriterFactory`
 
 to further customize logging.
 
 #### Payload converter
-Request and response payloads are converted from protobuf to JSON using the standard protobuf converter (`JsonFormat`) by default.
+Request and response bodies are converted from protobuf to JSON using the standard protobuf converter (`JsonFormat`) by default.
 
-Set another `GrpcPayloadJsonConverter` per service and/or method in the `GrpcServerLoggingFilters` and `GrpcClientLoggingFilters` beans.
-Implement your own, or inject one of the included converters:
-
-| Converter | Implementation | Filtering |
-| --------- | -------------- | --------- |
-| `JsonFormatGrpcPayloadJsonConverter` | standard protobuf converter | No |
-| `ProtobufJsonWriterGrpcPayloadJsonConverter` | [protobuf-to-json](https://github.com/entur/protobuf-to-json) | Yes |
+Plug in your own `GrpcPayloadJsonConverter` per service and/or method in the `GrpcServerLoggingFilters` and `GrpcClientLoggingFilters` beans.
+Inject `JsonFormatGrpcPayloadJsonConverter` to use the standard converter for some of the services or methods:
 
 ```java
 @Bean
-public GrpcServerLoggingFilters grpcServerLoggingFilters(ProtobufJsonWriterGrpcPayloadJsonConverter protobufToJson) {
+public GrpcServerLoggingFilters grpcServerLoggingFilters(JsonFormatGrpcPayloadJsonConverter jsonFormat) {
     return GrpcServerLoggingFilters.newBuilder()
             .classicDefaultLogging()
-            .payloadConverterForService(DocumentServiceGrpc.SERVICE_NAME, protobufToJson) // whole service
-            .payloadConverterForService(DocumentServiceGrpc.SERVICE_NAME, message -> toJson(message), DocumentServiceGrpc.getListDocumentsMethod()) // single method
+            .payloadConverterForService(DocumentServiceGrpc.SERVICE_NAME, new MyConverter()) // whole service
+            .payloadConverterForService(DocumentServiceGrpc.SERVICE_NAME, jsonFormat, DocumentServiceGrpc.getListDocumentsMethod()) // single method
             .build();
 }
 ```
@@ -247,58 +241,67 @@ public GrpcServerLoggingFilters grpcServerLoggingFilters(ProtobufJsonWriterGrpcP
 The most specific converter applies: method, service, then default. Use `defaultPayloadConverter(..)` to set the default for the server or client;
 otherwise the `GrpcPayloadJsonMapper` bean is used. `grpc-status-details` are always written by the `GrpcStatusMapper` bean.
 
-With `ProtobufJsonWriterGrpcPayloadJsonConverter`
+A converter must be thread-safe and is responsible for limiting the size of the JSON. Implement `isDeferrable(..)` to let bodies be converted later, see the note above.
 
- * payloads larger than the max body size are truncated (as valid JSON), rather than omitted
- * out of range timestamps and durations are written as objects, rather than failing
+#### Request and response body filtering
+Request and response bodies can be filtered if the converter supports it:
 
-#### Payload filtering
-Payloads can be filtered if the converter supports it:
-
- * anonymize: keep the structure, but replace every scalar value with `"*"`
- * prune: replace the whole value with `"[removed]"`
+ * anonymize: keep the structure, but replace every scalar value
+ * prune: replace the whole value
  * max string length: truncate long string values
 
-Configure payload filters per service and/or method in the `GrpcServerLoggingFilters` and `GrpcClientLoggingFilters` beans
-(programmatically only), independently of which steps are logged:
+> [!NOTE]
+> The standard converter does not support filtering, so this requires your own converter.
+
+Configure the filters per service and/or method, independently of which steps are logged:
 
 ```java
-@Bean
-public GrpcServerLoggingFilters grpcServerLoggingFilters(ProtobufJsonWriterGrpcPayloadJsonConverter protobufToJson) {
-    return GrpcServerLoggingFilters.newBuilder()
-            .classicDefaultLogging()
-            .defaultPayloadConverter(protobufToJson) // supports filtering
-            // all services; field names, at any depth
-            .defaultPayloadFilter(filter -> filter.withAnonymizeKeys("password", "token"))
-            // whole service; JSON paths
-            .payloadFilterForService(DocumentServiceGrpc.SERVICE_NAME, filter -> filter
-                    .withPrunePaths("$.document.content")
-                    .withMaxStringLength(1024))
-            // single method
-            .payloadFilterForService(DocumentServiceGrpc.SERVICE_NAME, filter -> filter.withPruneKeys("token"), DocumentServiceGrpc.getLoginMethod())
-            // response only
-            .payloadFilterForService(DocumentServiceGrpc.SERVICE_NAME, null, filter -> filter.withMaxStringLength(64), Set.of("GetDocument"))
-            .build();
-}
+GrpcServerLoggingFilters.newBuilder()
+        .classicDefaultLogging()
+        .defaultPayloadConverter(new MyFilteringConverter())
+        // all services; field names, at any depth
+        .defaultRequestBodyFilter(filter -> filter.withAnonymizeKeys("password", "token"))
+        // whole service; JSON paths
+        .responseBodyFilterForService(DocumentServiceGrpc.SERVICE_NAME, filter -> filter
+                .withPrunePaths("$.document.content")
+                .withMaxStringLength(1024))
+        // single method
+        .responseBodyFilterForService(DocumentServiceGrpc.SERVICE_NAME, filter -> filter.withPruneKeys("token"), DocumentServiceGrpc.getLoginMethod())
+        .build();
 ```
 
-The most specific payload filter applies: method, service, then default. Filters are not combined, so repeat what should still apply. Paths refer to the JSON field names, i.e.
-`$.customer.email`, `$.*.email` or `$..email` (any depth).
+The most specific filter applies: method, service, then default. Filters are not combined, so repeat what should still apply.
 
-Building the logging filters throws an exception (so the application does not start) if a payload filter applies to logged payloads
-whose converter does not support filtering, so that payloads are never logged unfiltered. To support filtering in your own converter,
-implement `isFilteringSupported()` and `withFilter(..)`.
-
-`ProtobufJsonWriterGrpcPayloadJsonConverter` uses protobuf-to-json's transcoding writer; on Java 24+, the faster accessor writer can be used via a
-`ProtobufJsonWriterFactory` bean:
+Building the logging filters throws an exception (so the application does not start) if a filter applies to logged bodies whose converter
+does not support filtering, so that they are never logged unfiltered. To support filtering, implement `isFilteringSupported()` and `withFilter(..)`:
 
 ```java
-@Bean
-public ProtobufJsonWriterFactory protobufJsonWriterFactory(JsonFormat.TypeRegistry typeRegistry) {
-    return filter -> ProtobufJsonWriterFactory.configure(AccessorProtobufJsonWriter.newBuilder()
-            .withTypeRegistry(typeRegistry)
-            .withMaxSize(204800), filter
-    ).build();
+public class MyFilteringConverter implements GrpcPayloadJsonConverter {
+
+    private final GrpcPayloadFilter filter;
+
+    public MyFilteringConverter() {
+        this(GrpcPayloadFilter.NONE);
+    }
+
+    private MyFilteringConverter(GrpcPayloadFilter filter) {
+        this.filter = filter;
+    }
+
+    @Override
+    public String convert(MessageOrBuilder message) throws IOException {
+        // write JSON, applying filter.getAnonymizePaths(), filter.getPrunePaths() and filter.getMaxStringLength()
+    }
+
+    @Override
+    public boolean isFilteringSupported() {
+        return true;
+    }
+
+    @Override
+    public GrpcPayloadJsonConverter withFilter(GrpcPayloadFilter filter) {
+        return new MyFilteringConverter(filter);
+    }
 }
 ```
 
