@@ -1,5 +1,9 @@
-package no.entur.logging.cloud.rr.grpc.mapper;
+package no.entur.logging.cloud.rr.grpc.filter;
 
+import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadFilterCapability;
+import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadFilterDefinition;
+import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
+import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverterProvider;
 import org.entur.oidc.grpc.test.GreetingRequest;
 import org.junit.jupiter.api.Test;
 
@@ -79,10 +83,10 @@ public class GrpcPayloadJsonConverterProvidersTest {
 
     @Test
     public void createsConverterUsingServiceLoader() throws Exception {
-        assertThat(convert(GrpcPayloadJsonConverter.create(filter -> filter.withAnonymizeKeys("message")))).isEqualTo("service loader[$..message]");
+        assertThat(convert(GrpcPayloadJsonConverterProviders.create(filter -> filter.withAnonymizeKeys("message")))).isEqualTo("service loader[$..message]");
 
-        assertThrows(IllegalStateException.class, () -> GrpcPayloadJsonConverter.create(filter -> filter.withAnonymizeKeys("message").withMaxStringLength(16)));
-        assertThrows(IllegalArgumentException.class, () -> GrpcPayloadJsonConverter.create(filter -> { }));
+        assertThrows(IllegalStateException.class, () -> GrpcPayloadJsonConverterProviders.create(filter -> filter.withAnonymizeKeys("message").withMaxStringLength(16)));
+        assertThrows(IllegalArgumentException.class, () -> GrpcPayloadJsonConverterProviders.create(filter -> { }));
     }
 
     private static String convert(GrpcPayloadJsonConverter converter) throws Exception {

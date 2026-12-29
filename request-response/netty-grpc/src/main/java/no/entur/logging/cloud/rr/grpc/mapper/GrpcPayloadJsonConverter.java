@@ -3,7 +3,6 @@ package no.entur.logging.cloud.rr.grpc.mapper;
 import com.google.protobuf.MessageOrBuilder;
 
 import java.io.IOException;
-import java.util.function.Consumer;
 
 /**
  * Converts protobuf messages to (filtered) JSON. The result is logged as is, so a converter for messages with sensitive or large
@@ -24,22 +23,6 @@ import java.util.function.Consumer;
 
 @FunctionalInterface
 public interface GrpcPayloadJsonConverter {
-
-    /**
-     * Create a converter which performs some filtering, using the first available {@linkplain GrpcPayloadJsonConverterProvider}
-     * which supports all of it: first those found using {@linkplain java.util.ServiceLoader}, then those included in this library.
-     *
-     * @param filter defines the filtering, i.e. {@code filter -> filter.withAnonymizeKeys("password")}
-     * @return converter
-     * @throws IllegalStateException if no available provider supports all the filtering
-     * @throws IllegalArgumentException if the definition is empty or not valid
-     */
-
-    static GrpcPayloadJsonConverter create(Consumer<GrpcPayloadFilterDefinition.Builder> filter) {
-        GrpcPayloadFilterDefinition.Builder builder = GrpcPayloadFilterDefinition.newBuilder();
-        filter.accept(builder);
-        return GrpcPayloadJsonConverterProviders.create(builder.build());
-    }
 
     /**
      * Convert a message to filtered JSON.

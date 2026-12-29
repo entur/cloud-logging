@@ -1,4 +1,9 @@
-package no.entur.logging.cloud.rr.grpc.mapper;
+package no.entur.logging.cloud.rr.grpc.filter;
+
+import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadFilterCapability;
+import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadFilterDefinition;
+import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
+import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverterProvider;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -6,6 +11,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.ServiceLoader;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * Selects a provider which supports all the filtering in a definition.
@@ -19,8 +25,10 @@ class GrpcPayloadJsonConverterProviders {
     private GrpcPayloadJsonConverterProviders() {
     }
 
-    static GrpcPayloadJsonConverter create(GrpcPayloadFilterDefinition definition) {
-        return create(definition, ServiceLoader.load(GrpcPayloadJsonConverterProvider.class), BUILT_IN);
+    static GrpcPayloadJsonConverter create(Consumer<GrpcPayloadFilterDefinition.Builder> filter) {
+        GrpcPayloadFilterDefinition.Builder builder = GrpcPayloadFilterDefinition.newBuilder();
+        filter.accept(builder);
+        return create(builder.build(), ServiceLoader.load(GrpcPayloadJsonConverterProvider.class), BUILT_IN);
     }
 
     static GrpcPayloadJsonConverter create(GrpcPayloadFilterDefinition definition, Iterable<GrpcPayloadJsonConverterProvider> discovered, List<GrpcPayloadJsonConverterProvider> builtIn) {

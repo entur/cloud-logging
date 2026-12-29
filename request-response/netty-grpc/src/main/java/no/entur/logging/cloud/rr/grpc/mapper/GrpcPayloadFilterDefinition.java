@@ -10,7 +10,9 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Defines how messages are filtered when converted to JSON, see {@linkplain GrpcPayloadJsonConverter#create(java.util.function.Consumer)}:
+ * Defines how messages are filtered when converted to JSON, see {@code payloadFilterForService(..)} in
+ * {@linkplain no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters.Builder} and
+ * {@linkplain no.entur.logging.cloud.rr.grpc.filter.GrpcClientLoggingFilters.Builder}:
  * <ul>
  *     <li>anonymize: keep the structure, but replace every scalar value with {@code "*"}</li>
  *     <li>prune: replace the whole value with {@code "[removed]"}</li>

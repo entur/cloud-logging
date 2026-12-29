@@ -247,14 +247,17 @@ The most specific converter applies: method, service, then default (`defaultPayl
 are logged. If such a converter is a bean, declare it using `@Bean(defaultCandidate = false)`, as it otherwise replaces the default converter.
 `grpc-status-details` are always written by the `GrpcStatusMapper` bean.
 
-Alternatively, define the filtering, and let an available implementation create the converter:
+Alternatively, define the filtering, and let an available implementation perform it:
 
 ```java
-.payloadConverterForService(DocumentServiceGrpc.SERVICE_NAME, GrpcPayloadJsonConverter.create(filter -> filter
+.payloadFilterForService(DocumentServiceGrpc.SERVICE_NAME, filter -> filter
         .withAnonymizeKeys("password", "token") // field names, at any depth
         .withPrunePaths("$.document.content")   // JSON paths
-        .withMaxStringLength(1024)))
+        .withMaxStringLength(1024))
 ```
+
+There are also variants for request or response bodies only, and for the default. A filter replaces a converter configured for the same service or method, and vice versa;
+filters are not combined, so repeat what should still apply.
 
 This uses the first `GrpcPayloadJsonConverterProvider` which supports all the filtering, and throws an exception (so the application does not start) if there is none.
 Providers are found using `ServiceLoader`, so list yours in `META-INF/services/no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverterProvider`.

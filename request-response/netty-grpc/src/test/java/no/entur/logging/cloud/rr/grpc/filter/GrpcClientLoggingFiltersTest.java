@@ -106,6 +106,35 @@ public class GrpcClientLoggingFiltersTest {
     }
 
     @Test
+    public void testPayloadFilters() {
+        // uses the provider in GrpcPayloadJsonConverterProvidersTest
+        GrpcClientLoggingFilters filters = GrpcClientLoggingFilters.newBuilder()
+                .classicDefaultLogging()
+                .defaultPayloadFilter(filter -> filter.withAnonymizeKeys("default"))
+                .payloadFilterForService("a", filter -> filter.withAnonymizeKeys("service"))
+                .payloadFilterForService("a", "method", filter -> filter.withAnonymizeKeys("method"))
+                .requestPayloadFilterForService("b", GreetingServiceGrpc.getGreeting1Method(), filter -> filter.withAnonymizeKeys("request"))
+                .responsePayloadFilterForService("b", Set.of("x"), filter -> filter.withAnonymizeKeys("response"))
+                .payloadConverterForService("a", "converter", message -> "converter")
+                .build();
+
+        assertPayloads(filters.getFilter("other", "method"), "service loader[$..default]", "service loader[$..default]");
+        assertPayloads(filters.getFilter("a", "other"), "service loader[$..service]", "service loader[$..service]");
+        assertPayloads(filters.getFilter("a", "method"), "service loader[$..method]", "service loader[$..method]");
+        assertPayloads(filters.getFilter("a", "converter"), "converter", "converter");
+        assertPayloads(filters.getFilter("b", greeting1), "service loader[$..request]", "service loader[$..default]");
+        assertPayloads(filters.getFilter("b", "x"), "service loader[$..default]", "service loader[$..response]");
+    }
+
+    @Test
+    public void testUnsupportedPayloadFilterFails() {
+        GrpcClientLoggingFilters.Builder builder = GrpcClientLoggingFilters.newBuilder().classicDefaultLogging();
+
+        assertThrows(IllegalStateException.class, () -> builder.payloadFilterForService("a", filter -> filter.withPruneKeys("message")));
+        assertThrows(IllegalStateException.class, () -> builder.defaultResponsePayloadFilter(filter -> filter.withMaxStringLength(16)));
+    }
+
+    @Test
     public void testPayloadConverterIsRequired() {
         GrpcClientLoggingFilters.Builder builder = GrpcClientLoggingFilters.newBuilder().classicDefaultLogging();
 

@@ -1,7 +1,9 @@
 package no.entur.logging.cloud.rr.grpc.mapper;
 
 /**
- * An implementation of filtering converters, available for {@linkplain GrpcPayloadJsonConverter#create(java.util.function.Consumer)}.
+ * An implementation of filtering converters, available for {@code payloadFilterForService(..)} in
+ * {@linkplain no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters.Builder} and
+ * {@linkplain no.entur.logging.cloud.rr.grpc.filter.GrpcClientLoggingFilters.Builder}.
  * <br><br>
  * Providers are found using {@linkplain java.util.ServiceLoader}, so list the implementation in
  * {@code META-INF/services/no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverterProvider}.

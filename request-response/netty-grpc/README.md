@@ -41,7 +41,7 @@ GrpcServerLoggingFilters.newBuilder()
     .build();
 ```
 
-Or use `GrpcPayloadJsonConverter.create(filter -> filter.withAnonymizeKeys("message"))`, which requires a `GrpcPayloadJsonConverterProvider`
+Or define the filtering, i.e. `payloadFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withAnonymizeKeys("message"))`, which requires a `GrpcPayloadJsonConverterProvider`
 (found using `ServiceLoader`, none is included) supporting all the defined filtering, and fails otherwise.
 
 Converters are resolved independently of the logging mode, the most specific first: method, service, then default.
