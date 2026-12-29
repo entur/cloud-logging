@@ -27,6 +27,26 @@ The (per-path) supported logging modes are
 The only built-in path matcher is a prefix matcher, supply a custom `GrpcLogFilterPathMatcher` for more advanced
 matching, i.e. using Spring's Antmatcher.
 
+### Payload converter
+Request and response bodies are converted to JSON by the `GrpcPayloadJsonConverter` of the interceptor, normally `JsonFormatGrpcPayloadJsonConverter`,
+which uses the standard protobuf converter (`JsonFormat`) and does not filter.
+
+To filter bodies, define payload filters per service and/or method:
+
+```java
+GrpcServerLoggingFilters.newBuilder()
+    .classicDefaultLogging()
+    .payloadFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withAnonymizeKeys("message"))
+    .responsePayloadFilterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), filter -> filter.withMaxStringLength(1024))
+    .build();
+```
+
+This requires a `GrpcPayloadJsonConverterProvider` (found using `ServiceLoader`, none is included yet) which supports the filter, otherwise building the
+filters fails. Or use `payloadConverterFactoryForService(..)` to plug in your own `GrpcPayloadJsonConverterFactory`, which returns a converter for a filter definition (or `requestPayloadConverterFactoryForService(..)` / `responsePayloadConverterFactoryForService(..)` for one direction).
+Larger bodies than the max body size (200 KiB by default) are omitted, see `maxBodySize(..)` and `filter.withMaxBodySize(..)`.
+
+Filters and factories are resolved independently of the logging mode, the most specific first: method, service, then default.
+
 ## Example output
 
 Connect

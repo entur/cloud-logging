@@ -7,7 +7,7 @@ import io.grpc.Server;
 import io.grpc.ServerBuilder;
 import io.grpc.util.TransmitStatusRuntimeExceptionInterceptor;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters;
-import no.entur.logging.cloud.rr.grpc.mapper.DefaultGrpcPayloadJsonMapper;
+import no.entur.logging.cloud.rr.grpc.mapper.JsonFormatGrpcPayloadJsonConverter;
 import no.entur.logging.cloud.rr.grpc.mapper.DefaultMetadataJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcMetadataJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcStatusMapper;
@@ -57,7 +57,7 @@ public class AbstractGrpcTest {
 	public static void start() throws Exception {
 		JsonFormat.Printer printer = JsonPrinterFactory.createPrinter(false, TypeRegistryFactory.createDefaultTypeRegistry());
 
-		DefaultGrpcPayloadJsonMapper grpcPayloadJsonMapper = new DefaultGrpcPayloadJsonMapper(printer, DEFAULT_JSON_MESSAGE_SIZE, DEFAULT_BINARY_MESSAGE_SIZE);
+		JsonFormatGrpcPayloadJsonConverter grpcPayloadConverter = new JsonFormatGrpcPayloadJsonConverter(printer, DEFAULT_JSON_MESSAGE_SIZE, DEFAULT_BINARY_MESSAGE_SIZE);
 
 		GrpcStatusMapper grpcStatusMapper = new JsonPrinterStatusMapper(printer);
 
@@ -67,7 +67,7 @@ public class AbstractGrpcTest {
 
 		GrpcLoggingServerInterceptor grpcLoggingServerInterceptor = GrpcLoggingServerInterceptor
 				.newBuilder()
-				.withPayloadJsonMapper(grpcPayloadJsonMapper)
+				.withPayloadConverter(grpcPayloadConverter)
 				.withMetadataJsonMapper(grpcMetadataJsonMapper)
 				.withSink(sink)
 				.withFilters(GrpcServerLoggingFilters

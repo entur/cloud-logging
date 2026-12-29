@@ -26,6 +26,10 @@ dependencies {
     api("com.google.api.grpc:proto-google-common-protos:$grpcCommonsVersion")
     api("com.google.protobuf:protobuf-java-util:${grpcProtobufVersion}")
 
+    testImplementation("io.grpc:grpc-inprocess:$grpcVersion")
+    testImplementation("com.google.truth:truth:${googleTruthVersion}")
+    testImplementation("com.google.truth.extensions:truth-java8-extension:${googleTruthVersion}")
+
     // transport for the gRPC servers started by the tests
     testRuntimeOnly("io.grpc:grpc-netty")
 }

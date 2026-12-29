@@ -4,11 +4,11 @@ import com.google.protobuf.util.JsonFormat;
 import no.entur.logging.cloud.rr.grpc.GrpcSink;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcClientLoggingFilters;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters;
-import no.entur.logging.cloud.rr.grpc.mapper.DefaultGrpcPayloadJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.DefaultMetadataJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcMetadataJsonMapper;
-import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonMapper;
+import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcStatusMapper;
+import no.entur.logging.cloud.rr.grpc.mapper.JsonFormatGrpcPayloadJsonConverter;
 import no.entur.logging.cloud.rr.grpc.mapper.JsonPrinterFactory;
 import no.entur.logging.cloud.rr.grpc.mapper.JsonPrinterStatusMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.TypeRegistryFactory;
@@ -17,9 +17,11 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Scope;
 
 import java.util.HashMap;
 
@@ -75,17 +77,33 @@ public class RequestResponseGrpcAutoConfiguration extends AbstractRequestRespons
     }
 
     @Bean
-    @ConditionalOnMissingBean(GrpcPayloadJsonMapper.class)
-    public GrpcPayloadJsonMapper grpcPayloadJsonMapper(JsonFormat.TypeRegistry typeRegistry) {
+    @ConditionalOnMissingBean(GrpcPayloadJsonConverter.class)
+    public JsonFormatGrpcPayloadJsonConverter grpcPayloadJsonConverter(JsonFormat.TypeRegistry typeRegistry) {
         JsonFormat.Printer printer = JsonPrinterFactory.createPrinter(false, typeRegistry);
         int max = getMaxBodySize();
-        return new DefaultGrpcPayloadJsonMapper(printer, max, max / 2);
+        return new JsonFormatGrpcPayloadJsonConverter(printer, max, max / 2);
     }
 
     @Bean
     @ConditionalOnMissingBean(GrpcMetadataJsonMapper.class)
     public GrpcMetadataJsonMapper grpcMetadataJsonMapper(GrpcStatusMapper grpcStatusMapper) {
         return new DefaultMetadataJsonMapper(grpcStatusMapper, new HashMap<>());
+    }
+
+    // for creating custom filters with the configured max body size
+    @Bean
+    @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
+    @ConditionalOnMissingBean(GrpcClientLoggingFilters.Builder.class)
+    public GrpcClientLoggingFilters.Builder grpcClientLoggingFiltersBuilder() {
+        return GrpcClientLoggingFilters.newBuilder().maxBodySize(getMaxBodySize());
+    }
+
+    // for creating custom filters with the configured max body size
+    @Bean
+    @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
+    @ConditionalOnMissingBean(GrpcServerLoggingFilters.Builder.class)
+    public GrpcServerLoggingFilters.Builder grpcServerLoggingFiltersBuilder() {
+        return GrpcServerLoggingFilters.newBuilder().maxBodySize(getMaxBodySize());
     }
 
     @Bean
@@ -102,8 +120,8 @@ public class RequestResponseGrpcAutoConfiguration extends AbstractRequestRespons
 
     @Bean
     @ConditionalOnMissingBean(OrderedGrpcLoggingClientInterceptor.class)
-    public OrderedGrpcLoggingClientInterceptor orderedGrpcLoggingClientInterceptor(GrpcPayloadJsonMapper grpcPayloadJsonMapper, GrpcMetadataJsonMapper grpcMetadataJsonMapper, GrpcSink grpcSink, GrpcClientLoggingFilters grpcServiceLoggingFilters) {
-        return new OrderedGrpcLoggingClientInterceptor(grpcSink, grpcServiceLoggingFilters, grpcMetadataJsonMapper, grpcPayloadJsonMapper, deferredBodyMapping, deferBodyMappingToEncoder, clientInterceptorOrder);
+    public OrderedGrpcLoggingClientInterceptor orderedGrpcLoggingClientInterceptor(GrpcPayloadJsonConverter grpcPayloadJsonConverter, GrpcMetadataJsonMapper grpcMetadataJsonMapper, GrpcSink grpcSink, GrpcClientLoggingFilters grpcServiceLoggingFilters) {
+        return new OrderedGrpcLoggingClientInterceptor(grpcSink, grpcServiceLoggingFilters, grpcMetadataJsonMapper, grpcPayloadJsonConverter, deferredBodyMapping, deferBodyMappingToEncoder, clientInterceptorOrder);
     }
 
     @Bean
