@@ -12,7 +12,7 @@ import java.util.Set;
  * Payload filters and converters configured here take precedence over those of the log filters.
  */
 
-class ServiceMethodLogFilters {
+class GrpcServiceMethodLogFilters {
 
     private static class Values<T> {
 

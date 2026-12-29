@@ -24,7 +24,7 @@ public class GrpcServerLoggingFilters {
 
 	public static class Builder {
 
-		private final ServiceMethodLogFilters filters = new ServiceMethodLogFilters();
+		private final GrpcServiceMethodLogFilters filters = new GrpcServiceMethodLogFilters();
 
 		public Builder defaultFilter(GrpcLogFilter filter) {
 			filters.setDefaultLogFilter(filter);
