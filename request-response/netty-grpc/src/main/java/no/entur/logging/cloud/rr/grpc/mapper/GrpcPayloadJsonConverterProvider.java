@@ -1,33 +1,23 @@
 package no.entur.logging.cloud.rr.grpc.mapper;
 
 /**
- * An implementation of filtering converters, available for {@code payloadFilterForService(..)} in
+ * A factory which is available for all defined filtering, i.e. {@code payloadFilterForService(..)} in
  * {@linkplain no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters.Builder} and
- * {@linkplain no.entur.logging.cloud.rr.grpc.filter.GrpcClientLoggingFilters.Builder}.
+ * {@linkplain no.entur.logging.cloud.rr.grpc.filter.GrpcClientLoggingFilters.Builder}, unless a factory is configured for the service or method.
  * <br><br>
  * Providers are found using {@linkplain java.util.ServiceLoader}, so list the implementation in
  * {@code META-INF/services/no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverterProvider}.
  */
 
-public interface GrpcPayloadJsonConverterProvider {
+public interface GrpcPayloadJsonConverterProvider extends GrpcPayloadJsonConverterFactory {
 
     /**
-     * Check whether the converters perform a kind of filtering.
+     * Check whether the converters perform all the filtering in a definition. If not, the next provider is used.
      *
-     * @param capability kind of filtering
+     * @param definition filtering, never empty
      * @return true if supported
      */
 
-    boolean supports(GrpcPayloadFilterCapability capability);
-
-    /**
-     * Create a converter. Only invoked if all the filtering in the definition is supported.
-     *
-     * @param definition the filtering which the converter must perform
-     * @return converter, never null
-     * @throws IllegalArgumentException if the definition is not valid, i.e. contains an invalid path
-     */
-
-    GrpcPayloadJsonConverter create(GrpcPayloadFilterDefinition definition);
+    boolean supports(GrpcPayloadFilterDefinition definition);
 
 }

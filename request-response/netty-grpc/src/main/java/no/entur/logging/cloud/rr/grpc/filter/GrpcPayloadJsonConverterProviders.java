@@ -1,20 +1,14 @@
 package no.entur.logging.cloud.rr.grpc.filter;
 
-import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadFilterCapability;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadFilterDefinition;
-import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverterProvider;
 
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.ServiceLoader;
-import java.util.Set;
-import java.util.function.Consumer;
 
 /**
- * Selects a provider which supports all the filtering in a definition.
+ * Selects a provider which supports the filtering in a definition.
  */
 
 class GrpcPayloadJsonConverterProviders {
@@ -25,37 +19,23 @@ class GrpcPayloadJsonConverterProviders {
     private GrpcPayloadJsonConverterProviders() {
     }
 
-    static GrpcPayloadJsonConverter create(Consumer<GrpcPayloadFilterDefinition.Builder> filter) {
-        GrpcPayloadFilterDefinition.Builder builder = GrpcPayloadFilterDefinition.newBuilder();
-        filter.accept(builder);
-        return create(builder.build(), ServiceLoader.load(GrpcPayloadJsonConverterProvider.class), BUILT_IN);
+    static GrpcPayloadJsonConverterProvider find(GrpcPayloadFilterDefinition definition) {
+        return find(definition, ServiceLoader.load(GrpcPayloadJsonConverterProvider.class), BUILT_IN);
     }
 
-    static GrpcPayloadJsonConverter create(GrpcPayloadFilterDefinition definition, Iterable<GrpcPayloadJsonConverterProvider> discovered, List<GrpcPayloadJsonConverterProvider> builtIn) {
-        if (definition.isNone()) {
-            throw new IllegalArgumentException("Expected filtering");
-        }
-
-        List<String> rejected = new ArrayList<>();
+    static GrpcPayloadJsonConverterProvider find(GrpcPayloadFilterDefinition definition, Iterable<GrpcPayloadJsonConverterProvider> discovered, List<GrpcPayloadJsonConverterProvider> builtIn) {
         // discovered providers first, so that applications can override the built-in ones
         List<GrpcPayloadJsonConverterProvider> providers = new ArrayList<>();
         discovered.forEach(providers::add);
         providers.addAll(builtIn);
 
         for (GrpcPayloadJsonConverterProvider provider : providers) {
-            Set<GrpcPayloadFilterCapability> unsupported = EnumSet.noneOf(GrpcPayloadFilterCapability.class);
-            for (GrpcPayloadFilterCapability capability : definition.getCapabilities()) {
-                if (!provider.supports(capability)) {
-                    unsupported.add(capability);
-                }
+            if (provider.supports(definition)) {
+                return provider;
             }
-            if (unsupported.isEmpty()) {
-                return Objects.requireNonNull(provider.create(definition), () -> provider.getClass().getName() + " returned null");
-            }
-            rejected.add(provider.getClass().getName() + " does not support " + unsupported);
         }
 
-        throw new IllegalStateException("No available payload converter supports " + definition.getCapabilities() + ": "
-                + (rejected.isEmpty() ? "no " + GrpcPayloadJsonConverterProvider.class.getName() + " found" : String.join(", ", rejected)));
+        throw new IllegalStateException("No available payload converter supports " + definition + ", tried "
+                + providers.stream().map(provider -> provider.getClass().getName()).toList());
     }
 }

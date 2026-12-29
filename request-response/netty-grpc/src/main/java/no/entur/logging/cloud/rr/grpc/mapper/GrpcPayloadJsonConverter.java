@@ -9,7 +9,7 @@ import java.io.IOException;
  * fields must remove, anonymize or truncate them, preferably while converting.
  * <br><br>
  * The default can be replaced, and other converters can be configured per service and/or method, see
- * {@code payloadConverterForService(..)} in {@linkplain no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters.Builder}
+ * {@code payloadConverterFactoryForService(..)} in {@linkplain no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters.Builder}
  * and {@linkplain no.entur.logging.cloud.rr.grpc.filter.GrpcClientLoggingFilters.Builder}.
  * <br><br>
  * Implementations must be thread-safe. If conversion is deferred (with on-demand logging, or with
@@ -28,7 +28,8 @@ public interface GrpcPayloadJsonConverter {
      * Convert a message to filtered JSON.
      *
      * @param message message, never null
-     * @return raw JSON, or null for no body. The converter is responsible for limiting the size.
+     * @return raw JSON, or null for no body. JSON larger than the max body size is not logged, so preferably stop converting when
+     * it is exceeded, or avoid converting too large messages.
      * @throws IOException if the message cannot be converted
      */
 

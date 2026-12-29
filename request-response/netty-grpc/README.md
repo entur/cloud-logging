@@ -31,20 +31,20 @@ matching, i.e. using Spring's Antmatcher.
 Request and response bodies are converted to JSON by the `GrpcPayloadJsonConverter` of the interceptor, normally `JsonFormatGrpcPayloadJsonConverter`,
 which uses the standard protobuf converter (`JsonFormat`) and does not filter.
 
-To filter bodies, plug in a converter which goes from message to filtered JSON, per service and/or method:
+To filter bodies, define payload filters per service and/or method:
 
 ```java
 GrpcServerLoggingFilters.newBuilder()
     .classicDefaultLogging()
-    .payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, new MyFilteringConverter())
-    .responsePayloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), new MyOtherConverter())
+    .payloadFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withAnonymizeKeys("message"))
+    .responsePayloadFilterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), filter -> filter.withMaxStringLength(1024))
     .build();
 ```
 
-Or define the filtering, i.e. `payloadFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withAnonymizeKeys("message"))`, which requires a `GrpcPayloadJsonConverterProvider`
-(found using `ServiceLoader`, none is included) supporting all the defined filtering, and fails otherwise.
+This requires a `GrpcPayloadJsonConverterProvider` (found using `ServiceLoader`, none is included yet) which supports the filter, otherwise building the
+filters fails. Or use `payloadConverterFactoryForService(..)` to plug in your own `GrpcPayloadJsonConverterFactory`, which returns a converter for a filter definition.
 
-Converters are resolved independently of the logging mode, the most specific first: method, service, then default.
+Filters and factories are resolved independently of the logging mode, the most specific first: method, service, then default.
 
 ## Example output
 

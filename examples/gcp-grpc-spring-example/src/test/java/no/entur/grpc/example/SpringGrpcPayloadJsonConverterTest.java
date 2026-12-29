@@ -17,7 +17,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.test.annotation.DirtiesContext;
 
 /**
- * Payload converters per method: a custom converter for requests only, JsonFormat, a custom converter and the default converter.
+ * Payload converters per method: a custom converter with a request filter, JsonFormat, a custom converter and the default converter.
  */
 @SpringBootTest
 @DirtiesContext
@@ -55,11 +55,16 @@ public class SpringGrpcPayloadJsonConverterTest extends SpringAbstractGrpcTest {
 		public GrpcServerLoggingFilters payloadConverterLoggingFilters(JsonFormatGrpcPayloadJsonConverter jsonFormat) {
 			return GrpcServerLoggingFilters.newBuilder()
 					.classicDefaultLogging()
-					.requestPayloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), new MessageFieldConverter("*"))
-					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getSummaryLoggingMethod(), jsonFormat)
-					.payloadConverterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting5Method(), message -> "{\"message\":\"custom\"}")
+					.payloadConverterFactoryForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), definition -> definition.isNone() ? jsonFormat : new MessageFieldConverter("*"))
+					.requestPayloadFilterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), filter -> filter.withAnonymizeKeys("message"))
+					.payloadConverterFactoryForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getSummaryLoggingMethod(), definition -> jsonFormat)
+					.payloadConverterFactoryForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting5Method(), definition -> message -> "{\"message\":\"" + "custom".repeat(isLarge(message) ? 100_000 : 1) + "\"}")
 					.build();
 		}
+	}
+
+	private static boolean isLarge(MessageOrBuilder message) {
+		return message instanceof GreetingRequest request && request.getMessage().equals("large");
 	}
 
 	private final GreetingRequest request = GreetingRequest.newBuilder().setMessage("secret").build();
@@ -88,6 +93,17 @@ public class SpringGrpcPayloadJsonConverterTest extends SpringAbstractGrpcTest {
 			shutdown(stub);
 		}
 		assertRequestMessage(statements, "custom");
+	}
+
+	@Test
+	public void testCustomConverterTooLargeBody(LogStatements statements) throws InterruptedException {
+		GreetingServiceGrpc.GreetingServiceBlockingStub stub = stub();
+		try {
+			stub.greeting5(GreetingRequest.newBuilder().setMessage("large").build());
+		} finally {
+			shutdown(stub);
+		}
+		statements.forLogger("no.entur.logging.cloud").get(0).assertThatHttpBody().matches("Omitted JSON message size [0-9]+");
 	}
 
 	@Test

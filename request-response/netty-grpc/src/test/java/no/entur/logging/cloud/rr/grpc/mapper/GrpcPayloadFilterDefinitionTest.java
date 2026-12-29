@@ -9,7 +9,8 @@ public class GrpcPayloadFilterDefinitionTest {
 
     @Test
     public void testNone() {
-        assertThat(GrpcPayloadFilterDefinition.newBuilder().build().isNone()).isTrue();
+        assertThat(GrpcPayloadFilterDefinition.newBuilder().build()).isEqualTo(GrpcPayloadFilterDefinition.NONE);
+        assertThat(GrpcPayloadFilterDefinition.NONE.isNone()).isTrue();
         assertThat(GrpcPayloadFilterDefinition.newBuilder().withAnonymizeKeys("password").build().isNone()).isFalse();
         assertThat(GrpcPayloadFilterDefinition.newBuilder().withMaxStringLength(16).build().isNone()).isFalse();
     }
@@ -39,14 +40,5 @@ public class GrpcPayloadFilterDefinitionTest {
     @Test
     public void testInvalidConfigurationFailsOnBuild() {
         assertThrows(IllegalArgumentException.class, () -> GrpcPayloadFilterDefinition.newBuilder().withMaxStringLength(-2).build());
-    }
-
-    @Test
-    public void testCapabilities() {
-        assertThat(GrpcPayloadFilterDefinition.newBuilder().build().getCapabilities()).isEmpty();
-        assertThat(GrpcPayloadFilterDefinition.newBuilder().withPruneKeys("document").withMaxStringLength(16).build().getCapabilities())
-                .containsExactly(GrpcPayloadFilterCapability.PRUNE, GrpcPayloadFilterCapability.MAX_STRING_LENGTH);
-        assertThat(GrpcPayloadFilterDefinition.newBuilder().withAnonymizeKeys("password").build().getCapabilities())
-                .containsExactly(GrpcPayloadFilterCapability.ANONYMIZE);
     }
 }

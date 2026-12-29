@@ -225,48 +225,47 @@ to further customize logging.
 Request and response bodies are converted from protobuf to JSON by the `GrpcPayloadJsonConverter` bean. The default is
 `JsonFormatGrpcPayloadJsonConverter`, which uses the standard protobuf converter (`JsonFormat`). Create your own bean to replace it.
 
-The JSON is logged as is, so to filter bodies, i.e. remove, anonymize or truncate fields, use a converter which does so while converting.
-Configure it for the services or methods which need it, in the `GrpcServerLoggingFilters` and `GrpcClientLoggingFilters` beans:
+A converter must be thread-safe. Bodies larger than `entur.logging.request-response.max-body-size` as JSON are omitted, regardless of the converter, but a
+converter should avoid converting too large messages in the first place, as that is a waste. Implement `isDeferrable(..)` to let bodies be
+converted later, see the note above. `grpc-status-details` are always written by the `GrpcStatusMapper` bean.
+
+#### Payload filters
+Define how request and response bodies are filtered per service and/or method, in the `GrpcServerLoggingFilters` and `GrpcClientLoggingFilters` beans:
 
 ```java
 @Bean
-public GrpcServerLoggingFilters grpcServerLoggingFilters(JsonFormatGrpcPayloadJsonConverter jsonFormat) {
+public GrpcServerLoggingFilters grpcServerLoggingFilters() {
     return GrpcServerLoggingFilters.newBuilder()
             .classicDefaultLogging()
             // whole service, request and response bodies
-            .payloadConverterForService(DocumentServiceGrpc.SERVICE_NAME, new MyFilteringConverter("password", "token"))
-            // single method
-            .payloadConverterForService(DocumentServiceGrpc.SERVICE_NAME, DocumentServiceGrpc.getListDocumentsMethod(), jsonFormat)
-            // response bodies only
-            .responsePayloadConverterForService(DocumentServiceGrpc.SERVICE_NAME, DocumentServiceGrpc.getGetDocumentMethod(), new MyFilteringConverter("content"))
+            .payloadFilterForService(DocumentServiceGrpc.SERVICE_NAME, filter -> filter
+                    .withAnonymizeKeys("password", "token") // field names, at any depth
+                    .withPrunePaths("$.document.content")   // JSON paths
+                    .withMaxStringLength(1024))
+            // single method, response bodies only
+            .responsePayloadFilterForService(DocumentServiceGrpc.SERVICE_NAME, DocumentServiceGrpc.getLoginMethod(), filter -> filter.withPruneKeys("token"))
             .build();
 }
 ```
 
-The most specific converter applies: method, service, then default (`defaultPayloadConverter(..)`, otherwise the bean). It does not depend on which steps
-are logged. If such a converter is a bean, declare it using `@Bean(defaultCandidate = false)`, as it otherwise replaces the default converter.
-`grpc-status-details` are always written by the `GrpcStatusMapper` bean.
+The most specific filter applies: method, service, then default (`defaultPayloadFilter(..)`). Filters are not combined, so repeat what should still apply.
+They do not depend on which steps are logged.
 
-Alternatively, define the filtering, and let an available implementation perform it:
-
-```java
-.payloadFilterForService(DocumentServiceGrpc.SERVICE_NAME, filter -> filter
-        .withAnonymizeKeys("password", "token") // field names, at any depth
-        .withPrunePaths("$.document.content")   // JSON paths
-        .withMaxStringLength(1024))
-```
-
-There are also variants for request or response bodies only, and for the default. A filter replaces a converter configured for the same service or method, and vice versa;
-filters are not combined, so repeat what should still apply.
-
-This uses the first `GrpcPayloadJsonConverterProvider` which supports all the filtering, and throws an exception (so the application does not start) if there is none.
-Providers are found using `ServiceLoader`, so list yours in `META-INF/services/no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverterProvider`.
-They take precedence over any provider included in this library.
+The filtering is performed by the first available `GrpcPayloadJsonConverterProvider` which supports the definition. Building the logging filters throws an
+exception (so the application does not start) if there is none. Providers are found using `ServiceLoader`, so list yours in
+`META-INF/services/no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverterProvider`. They take precedence over any provider included in this library.
 
 > [!NOTE]
-> The included converter does not filter, and no provider is included yet.
+> No provider is included yet, and the default converter does not filter.
 
-A converter must be thread-safe and is responsible for limiting the size of the JSON. Implement `isDeferrable(..)` to let bodies be converted later, see the note above.
+To choose the implementation yourself, configure a `GrpcPayloadJsonConverterFactory`, which returns a converter for a filter definition:
+
+```java
+.payloadConverterFactoryForService(DocumentServiceGrpc.SERVICE_NAME, definition -> new MyFilteringConverter(definition))
+```
+
+The factory is also used for bodies without a filter (`GrpcPayloadFilterDefinition.NONE`). Whether its converters perform the filtering is not checked, so
+throw an exception for definitions which are not supported.
 
 #### Migrating from 8.x
 Applications which do not customize how bodies are converted or filtered, and do not use `loggingForService(..)` with methods, are not affected.
@@ -275,8 +274,9 @@ Applications which do not customize how bodies are converted or filtered, and do
 | --- | --- |
 | `GrpcPayloadJsonMapper` | `GrpcPayloadJsonConverter`; implement `convert(message)` and return filtered JSON |
 | `DefaultGrpcPayloadJsonMapper` | `JsonFormatGrpcPayloadJsonConverter` |
+| Interceptor constructors with deferral arguments | Take a `maxBodySize` too (`-1` for no limit), as do the `Ordered..` variants; `withMaxBodySize(..)` on the builders |
 | `withPayloadJsonMapper(..)` on the interceptor builders | `withPayloadConverter(..)` |
-| `GrpcBodyFilter`, and `withRequestBodyFilter(..)` / `withResponseBodyFilter(..)` on `GrpcLogFilter` | Removed. Use a `GrpcPayloadJsonConverter` which filters, configured using `payloadConverterForService(..)`, `requestPayloadConverterForService(..)` etc. on `GrpcServerLoggingFilters` / `GrpcClientLoggingFilters`. To reuse an existing filter: `message -> filter(jsonFormat.convert(message))` |
+| `GrpcBodyFilter`, and `withRequestBodyFilter(..)` / `withResponseBodyFilter(..)` on `GrpcLogFilter` | Removed. Use `payloadFilterForService(..)`, or a converter which filters: `payloadConverterFactoryForService(service, definition -> new MyFilteringConverter())` on `GrpcServerLoggingFilters` / `GrpcClientLoggingFilters`. To reuse an existing filter: `definition -> message -> filter(jsonFormat.convert(message))` |
 | `loggingForService(service, filter, methods..)` | `loggingForService(service, method, filter)`, with a single method or a `Set` of method names |
 
 ### Optional: On-demand logging

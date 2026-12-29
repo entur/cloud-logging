@@ -54,6 +54,7 @@ public class GrpcPayload {
     protected volatile MessageOrBuilder message;
     protected final GrpcPayloadJsonConverter converter;
     protected final boolean deferToEncoder;
+    protected final int maxBodySize;
 
     protected volatile boolean mapped;
     protected volatile String body;
@@ -66,7 +67,7 @@ public class GrpcPayload {
      */
 
     public GrpcPayload(MessageOrBuilder message, GrpcPayloadJsonConverter converter) {
-        this(message, converter, false);
+        this(message, converter, false, -1);
     }
 
     /**
@@ -76,19 +77,22 @@ public class GrpcPayload {
      * @param converter message to JSON converter
      * @param deferToEncoder true if mapping should be left to whatever reads the body first (normally the encoder, when
      *                       the log statement is encoded), false if the message should be mapped by {@linkplain #prepareForWrite()}.
+     * @param maxBodySize max length of the JSON, or -1 for no limit; larger bodies are omitted, i.e. replaced with a short description
      */
 
-    public GrpcPayload(MessageOrBuilder message, GrpcPayloadJsonConverter converter, boolean deferToEncoder) {
+    public GrpcPayload(MessageOrBuilder message, GrpcPayloadJsonConverter converter, boolean deferToEncoder, int maxBodySize) {
         // builders are mutable and not thread-safe, so take an immutable snapshot
         this.message = message instanceof Message.Builder builder ? builder.buildPartial() : message;
         this.converter = converter;
         this.deferToEncoder = deferToEncoder;
+        this.maxBodySize = maxBodySize;
     }
 
     protected GrpcPayload(String body) {
         this.message = null;
         this.converter = null;
         this.deferToEncoder = false;
+        this.maxBodySize = -1;
         this.body = body;
         this.mapped = true;
     }
@@ -156,8 +160,15 @@ public class GrpcPayload {
         } catch (IOException e) {
             throw new InvalidProtocolBufferException(e);
         }
-        // omit empty bodies, i.e. "{}"
-        return json == null || json.length() <= 2 ? null : json;
+        if (json == null || json.length() <= 2) {
+            // omit empty bodies, i.e. "{}"
+            return null;
+        }
+        if (maxBodySize != -1 && json.length() > maxBodySize) {
+            // too large log statements might be dropped, so do not rely on the converter to limit the size
+            return "\"Omitted JSON message size " + json.length() + "\"";
+        }
+        return json;
     }
 
     /**

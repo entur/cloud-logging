@@ -48,10 +48,7 @@ public class RequestResponseGrpcAutoConfiguration extends AbstractRequestRespons
     private boolean deferBodyMappingToEncoder;
 
     protected int getMaxBodySize() {
-        if(maxBodySize == -1) {
-            return grpcLoggingCloudProperties.getMaxBodySize();
-        }
-        return Math.min(grpcLoggingCloudProperties.getMaxBodySize(), maxBodySize);
+        return grpcLoggingCloudProperties.getMaxBodySize(maxBodySize);
     }
 
     protected int getMaxSize() {
@@ -103,7 +100,7 @@ public class RequestResponseGrpcAutoConfiguration extends AbstractRequestRespons
     @Bean
     @ConditionalOnMissingBean(OrderedGrpcLoggingClientInterceptor.class)
     public OrderedGrpcLoggingClientInterceptor orderedGrpcLoggingClientInterceptor(GrpcPayloadJsonConverter grpcPayloadJsonConverter, GrpcMetadataJsonMapper grpcMetadataJsonMapper, GrpcSink grpcSink, GrpcClientLoggingFilters grpcServiceLoggingFilters) {
-        return new OrderedGrpcLoggingClientInterceptor(grpcSink, grpcServiceLoggingFilters, grpcMetadataJsonMapper, grpcPayloadJsonConverter, deferredBodyMapping, deferBodyMappingToEncoder, clientInterceptorOrder);
+        return new OrderedGrpcLoggingClientInterceptor(grpcSink, grpcServiceLoggingFilters, grpcMetadataJsonMapper, grpcPayloadJsonConverter, deferredBodyMapping, deferBodyMappingToEncoder, getMaxBodySize(), clientInterceptorOrder);
     }
 
     @Bean

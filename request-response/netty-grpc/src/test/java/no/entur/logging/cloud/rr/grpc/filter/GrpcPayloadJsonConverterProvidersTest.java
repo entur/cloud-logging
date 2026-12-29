@@ -1,38 +1,34 @@
 package no.entur.logging.cloud.rr.grpc.filter;
 
-import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadFilterCapability;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadFilterDefinition;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverterProvider;
-import org.entur.oidc.grpc.test.GreetingRequest;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
-import java.util.Set;
 
 import static com.google.common.truth.Truth.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class GrpcPayloadJsonConverterProvidersTest {
 
+    /** Supports anonymizing, and optionally pruning. Describes the filter instead of converting the message. */
     private static class TestProvider implements GrpcPayloadJsonConverterProvider {
 
-        private final String name;
-        private final Set<GrpcPayloadFilterCapability> capabilities;
+        private final boolean prune;
 
-        private TestProvider(String name, Set<GrpcPayloadFilterCapability> capabilities) {
-            this.name = name;
-            this.capabilities = capabilities;
+        private TestProvider(boolean prune) {
+            this.prune = prune;
         }
 
         @Override
-        public boolean supports(GrpcPayloadFilterCapability capability) {
-            return capabilities.contains(capability);
+        public boolean supports(GrpcPayloadFilterDefinition definition) {
+            return definition.getMaxStringLength() == -1 && (prune || definition.getPrunePaths().isEmpty());
         }
 
         @Override
         public GrpcPayloadJsonConverter create(GrpcPayloadFilterDefinition definition) {
-            return name == null ? null : message -> name + definition.getAnonymizePaths();
+            return message -> "service loader" + definition.getAnonymizePaths();
         }
     }
 
@@ -40,56 +36,43 @@ public class GrpcPayloadJsonConverterProvidersTest {
     public static class ServiceLoaderProvider extends TestProvider {
 
         public ServiceLoaderProvider() {
-            super("service loader", Set.of(GrpcPayloadFilterCapability.ANONYMIZE));
+            super(false);
         }
     }
 
     private final GrpcPayloadFilterDefinition anonymize = GrpcPayloadFilterDefinition.newBuilder().withAnonymizeKeys("message").build();
     private final GrpcPayloadFilterDefinition anonymizeAndPrune = GrpcPayloadFilterDefinition.newBuilder().withAnonymizeKeys("message").withPruneKeys("status").build();
 
-    private final TestProvider a = new TestProvider("a", Set.of(GrpcPayloadFilterCapability.ANONYMIZE));
-    private final TestProvider b = new TestProvider("b", Set.of(GrpcPayloadFilterCapability.ANONYMIZE, GrpcPayloadFilterCapability.PRUNE));
+    private final TestProvider a = new TestProvider(false);
+    private final TestProvider b = new TestProvider(true);
 
     @Test
-    public void selectsFirstProviderWhichSupportsAllFiltering() throws Exception {
-        assertThat(convert(GrpcPayloadJsonConverterProviders.create(anonymize, List.of(a, b), List.of()))).isEqualTo("a[$..message]");
-        assertThat(convert(GrpcPayloadJsonConverterProviders.create(anonymizeAndPrune, List.of(a, b), List.of()))).isEqualTo("b[$..message]");
+    public void findsFirstProviderWhichSupportsDefinition() {
+        assertThat(GrpcPayloadJsonConverterProviders.find(anonymize, List.of(a, b), List.of())).isSameInstanceAs(a);
+        assertThat(GrpcPayloadJsonConverterProviders.find(anonymizeAndPrune, List.of(a, b), List.of())).isSameInstanceAs(b);
     }
 
     @Test
-    public void usesBuiltInProviderIfNoDiscoveredProviderSupportsAllFiltering() throws Exception {
+    public void usesBuiltInProviderIfNoDiscoveredProviderSupportsDefinition() {
         // discovered providers override the built-in ones
-        assertThat(convert(GrpcPayloadJsonConverterProviders.create(anonymize, List.of(a), List.of(b)))).isEqualTo("a[$..message]");
+        assertThat(GrpcPayloadJsonConverterProviders.find(anonymize, List.of(a), List.of(b))).isSameInstanceAs(a);
 
-        assertThat(convert(GrpcPayloadJsonConverterProviders.create(anonymizeAndPrune, List.of(a), List.of(b)))).isEqualTo("b[$..message]");
-        assertThat(convert(GrpcPayloadJsonConverterProviders.create(anonymize, List.of(), List.of(b)))).isEqualTo("b[$..message]");
+        assertThat(GrpcPayloadJsonConverterProviders.find(anonymizeAndPrune, List.of(a), List.of(b))).isSameInstanceAs(b);
+        assertThat(GrpcPayloadJsonConverterProviders.find(anonymize, List.of(), List.of(b))).isSameInstanceAs(b);
     }
 
     @Test
-    public void failsIfNoProviderSupportsAllFiltering() {
-        IllegalStateException e = assertThrows(IllegalStateException.class, () -> GrpcPayloadJsonConverterProviders.create(anonymizeAndPrune, List.of(a), List.of()));
-        assertThat(e).hasMessageThat().contains("No available payload converter supports [ANONYMIZE, PRUNE]");
-        assertThat(e).hasMessageThat().contains("TestProvider does not support [PRUNE]");
+    public void failsIfNoProviderSupportsDefinition() {
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> GrpcPayloadJsonConverterProviders.find(anonymizeAndPrune, List.of(a), List.of()));
+        assertThat(e).hasMessageThat().contains("prunePaths=[$..status]");
+        assertThat(e).hasMessageThat().contains("TestProvider");
 
-        e = assertThrows(IllegalStateException.class, () -> GrpcPayloadJsonConverterProviders.create(anonymize, List.of(), List.of()));
-        assertThat(e).hasMessageThat().contains("GrpcPayloadJsonConverterProvider found");
+        assertThrows(IllegalStateException.class, () -> GrpcPayloadJsonConverterProviders.find(anonymize, List.of(), List.of()));
     }
 
     @Test
-    public void failsIfProviderReturnsNull() {
-        TestProvider provider = new TestProvider(null, Set.of(GrpcPayloadFilterCapability.ANONYMIZE));
-        assertThrows(NullPointerException.class, () -> GrpcPayloadJsonConverterProviders.create(anonymize, List.of(provider), List.of()));
-    }
-
-    @Test
-    public void createsConverterUsingServiceLoader() throws Exception {
-        assertThat(convert(GrpcPayloadJsonConverterProviders.create(filter -> filter.withAnonymizeKeys("message")))).isEqualTo("service loader[$..message]");
-
-        assertThrows(IllegalStateException.class, () -> GrpcPayloadJsonConverterProviders.create(filter -> filter.withAnonymizeKeys("message").withMaxStringLength(16)));
-        assertThrows(IllegalArgumentException.class, () -> GrpcPayloadJsonConverterProviders.create(filter -> { }));
-    }
-
-    private static String convert(GrpcPayloadJsonConverter converter) throws Exception {
-        return converter.convert(GreetingRequest.getDefaultInstance());
+    public void findsProviderUsingServiceLoader() {
+        assertThat(GrpcPayloadJsonConverterProviders.find(anonymize)).isInstanceOf(ServiceLoaderProvider.class);
+        assertThrows(IllegalStateException.class, () -> GrpcPayloadJsonConverterProviders.find(anonymizeAndPrune));
     }
 }

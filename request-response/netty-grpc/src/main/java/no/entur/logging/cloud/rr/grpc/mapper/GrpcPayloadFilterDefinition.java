@@ -4,10 +4,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * Defines how messages are filtered when converted to JSON, see {@code payloadFilterForService(..)} in
@@ -25,6 +23,8 @@ import java.util.Set;
  */
 
 public final class GrpcPayloadFilterDefinition {
+
+    public static final GrpcPayloadFilterDefinition NONE = newBuilder().build();
 
     public static Builder newBuilder() {
         return new Builder();
@@ -122,24 +122,6 @@ public final class GrpcPayloadFilterDefinition {
 
     public int getMaxStringLength() {
         return maxStringLength;
-    }
-
-    /**
-     * @return the kinds of filtering in this definition
-     */
-
-    public Set<GrpcPayloadFilterCapability> getCapabilities() {
-        Set<GrpcPayloadFilterCapability> capabilities = EnumSet.noneOf(GrpcPayloadFilterCapability.class);
-        if (!anonymizePaths.isEmpty()) {
-            capabilities.add(GrpcPayloadFilterCapability.ANONYMIZE);
-        }
-        if (!prunePaths.isEmpty()) {
-            capabilities.add(GrpcPayloadFilterCapability.PRUNE);
-        }
-        if (maxStringLength != -1) {
-            capabilities.add(GrpcPayloadFilterCapability.MAX_STRING_LENGTH);
-        }
-        return capabilities;
     }
 
     public boolean isNone() {

@@ -1,6 +1,8 @@
 package no.entur.logging.cloud.rr.grpc.filter;
 
+import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadFilterDefinition;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
+import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverterFactory;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -9,8 +11,9 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Log filters and payload converters per service and per method, for the server and client logging filters builders.
+ * Log filters, payload filter definitions and payload converter factories per service and per method, for the server and client logging filters builders.
  * These are resolved independently, the most specific first: method, service, then default.
+ * The payload converters are then created from the resolved filter definitions and factories.
  */
 
 class GrpcServiceMethodLogFilters {
@@ -62,8 +65,15 @@ class GrpcServiceMethodLogFilters {
     }
 
     private final Values<GrpcLogFilter> logFilters = new Values<>();
-    private final Values<GrpcPayloadJsonConverter> requestPayloadConverters = new Values<>();
-    private final Values<GrpcPayloadJsonConverter> responsePayloadConverters = new Values<>();
+    private final Values<GrpcPayloadFilterDefinition> requestPayloadFilters = new Values<>();
+    private final Values<GrpcPayloadFilterDefinition> responsePayloadFilters = new Values<>();
+    private final Values<GrpcPayloadJsonConverterFactory> payloadConverterFactories = new Values<>();
+
+    private record ConverterKey(GrpcPayloadJsonConverterFactory factory, GrpcPayloadFilterDefinition definition) {
+    }
+
+    // share converters between services and methods
+    private final Map<ConverterKey, GrpcPayloadJsonConverter> converters = new HashMap<>();
 
     void setDefaultLogFilter(GrpcLogFilter filter) {
         logFilters.defaultValue = filter;
@@ -83,39 +93,66 @@ class GrpcServiceMethodLogFilters {
         logFilters.put(serviceName, methodNames, filter);
     }
 
-    // converters might filter sensitive data, so never silently fall back to another converter for null
-
-    void setDefaultRequestPayloadConverter(GrpcPayloadJsonConverter converter) {
-        requestPayloadConverters.defaultValue = Objects.requireNonNull(converter, "Expected converter");
+    void setDefaultRequestPayloadFilter(GrpcPayloadFilterDefinition definition) {
+        requestPayloadFilters.defaultValue = definition;
     }
 
-    void setDefaultResponsePayloadConverter(GrpcPayloadJsonConverter converter) {
-        responsePayloadConverters.defaultValue = Objects.requireNonNull(converter, "Expected converter");
+    void setDefaultResponsePayloadFilter(GrpcPayloadFilterDefinition definition) {
+        responsePayloadFilters.defaultValue = definition;
     }
 
-    void putRequestPayloadConverter(String serviceName, Set<String> methodNames, GrpcPayloadJsonConverter converter) {
-        requestPayloadConverters.put(serviceName, methodNames, Objects.requireNonNull(converter, "Expected converter"));
+    void putRequestPayloadFilter(String serviceName, Set<String> methodNames, GrpcPayloadFilterDefinition definition) {
+        requestPayloadFilters.put(serviceName, methodNames, definition);
     }
 
-    void putResponsePayloadConverter(String serviceName, Set<String> methodNames, GrpcPayloadJsonConverter converter) {
-        responsePayloadConverters.put(serviceName, methodNames, Objects.requireNonNull(converter, "Expected converter"));
+    void putResponsePayloadFilter(String serviceName, Set<String> methodNames, GrpcPayloadFilterDefinition definition) {
+        responsePayloadFilters.put(serviceName, methodNames, definition);
+    }
+
+    // factories might be responsible for filtering sensitive data, so never silently fall back to another one for null
+
+    void setDefaultPayloadConverterFactory(GrpcPayloadJsonConverterFactory factory) {
+        payloadConverterFactories.defaultValue = Objects.requireNonNull(factory, "Expected factory");
+    }
+
+    void putPayloadConverterFactory(String serviceName, Set<String> methodNames, GrpcPayloadJsonConverterFactory factory) {
+        payloadConverterFactories.put(serviceName, methodNames, Objects.requireNonNull(factory, "Expected factory"));
     }
 
     /**
      * @param serviceName service name, or null for the default
      * @param methodName  method name, or null for the service
-     * @return the log filter, with the configured payload converters
+     * @return the log filter, with payload converters for the configured filtering
+     * @throws IllegalStateException if filtering is defined for logged bodies, but not supported by any available implementation
      */
 
     GrpcLogFilter resolve(String serviceName, String methodName) {
         GrpcLogFilter logFilter = logFilters.get(serviceName, methodName);
 
-        GrpcPayloadJsonConverter requestConverter = requestPayloadConverters.get(serviceName, methodName);
-        GrpcPayloadJsonConverter responseConverter = responsePayloadConverters.get(serviceName, methodName);
+        // bodies which are not logged do not need a converter
+        GrpcPayloadJsonConverterFactory factory = payloadConverterFactories.get(serviceName, methodName);
+        GrpcPayloadJsonConverter requestConverter = logFilter.isRequest() ? createConverter(factory, requestPayloadFilters.get(serviceName, methodName)) : null;
+        GrpcPayloadJsonConverter responseConverter = logFilter.isResponse() ? createConverter(factory, responsePayloadFilters.get(serviceName, methodName)) : null;
+
         if (requestConverter == null && responseConverter == null) {
             return logFilter;
         }
         return logFilter.withPayloadConverters(requestConverter, responseConverter);
+    }
+
+    /**
+     * @return converter, or null for the converter of the logging interceptor
+     */
+
+    private GrpcPayloadJsonConverter createConverter(GrpcPayloadJsonConverterFactory factory, GrpcPayloadFilterDefinition filter) {
+        GrpcPayloadFilterDefinition definition = filter != null ? filter : GrpcPayloadFilterDefinition.NONE;
+        if (factory == null && definition.isNone()) {
+            return null;
+        }
+        return converters.computeIfAbsent(new ConverterKey(factory, definition), key -> {
+            GrpcPayloadJsonConverterFactory creator = factory != null ? factory : GrpcPayloadJsonConverterProviders.find(definition);
+            return Objects.requireNonNull(creator.create(definition), () -> creator.getClass().getName() + " returned null");
+        });
     }
 
     /**
@@ -125,8 +162,9 @@ class GrpcServiceMethodLogFilters {
     Map<String, Set<String>> getNames() {
         Map<String, Set<String>> names = new HashMap<>();
         logFilters.addNames(names);
-        requestPayloadConverters.addNames(names);
-        responsePayloadConverters.addNames(names);
+        requestPayloadFilters.addNames(names);
+        responsePayloadFilters.addNames(names);
+        payloadConverterFactories.addNames(names);
         return names;
     }
 }

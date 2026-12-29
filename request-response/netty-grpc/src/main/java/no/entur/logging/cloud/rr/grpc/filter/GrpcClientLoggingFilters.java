@@ -3,6 +3,7 @@ package no.entur.logging.cloud.rr.grpc.filter;
 import io.grpc.MethodDescriptor;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadFilterDefinition;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
+import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverterFactory;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverterProvider;
 
 import java.util.Collections;
@@ -36,161 +37,17 @@ public class GrpcClientLoggingFilters {
 		}
 
 		/**
-		 * Set the converter for request and response bodies of all services, unless another converter is configured for the service or method.
-		 * If no converter is configured, the converter of the logging interceptor is used, i.e. the {@linkplain GrpcPayloadJsonConverter} bean.
-		 *
-		 * @param converter converts messages to filtered JSON
-		 * @return this builder
-		 */
-
-		public Builder defaultPayloadConverter(GrpcPayloadJsonConverter converter) {
-			filters.setDefaultRequestPayloadConverter(converter);
-			filters.setDefaultResponsePayloadConverter(converter);
-			return this;
-		}
-
-		/**
-		 * Set the converter for request and response bodies of a service, independently of the logging configured for the service.
-		 *
-		 * @param serviceName service name
-		 * @param converter converts messages to filtered JSON
-		 * @return this builder
-		 */
-
-		public Builder payloadConverterForService(String serviceName, GrpcPayloadJsonConverter converter) {
-			return payloadConverterForService(serviceName, Collections.emptySet(), converter);
-		}
-
-		public Builder payloadConverterForService(String serviceName, String method, GrpcPayloadJsonConverter converter) {
-			return payloadConverterForService(serviceName, Set.of(method), converter);
-		}
-
-		public Builder payloadConverterForService(String serviceName, MethodDescriptor<?, ?> method, GrpcPayloadJsonConverter converter) {
-			return payloadConverterForService(serviceName, Set.of(method.getBareMethodName()), converter);
-		}
-
-		/**
-		 * Set the converter for request and response bodies of a service or some of its methods. The most specific converter applies:
-		 * method, service, then default.
-		 *
-		 * @param serviceName service name
-		 * @param methods method names, or empty for the whole service
-		 * @param converter converts messages to filtered JSON
-		 * @return this builder
-		 */
-
-		public Builder payloadConverterForService(String serviceName, Set<String> methods, GrpcPayloadJsonConverter converter) {
-			filters.putRequestPayloadConverter(serviceName, methods, converter);
-			filters.putResponsePayloadConverter(serviceName, methods, converter);
-			return this;
-		}
-
-		/**
-		 * Set the converter for request bodies of all services, unless another converter is configured for the service or method.
-		 * If no converter is configured, the converter of the logging interceptor is used, i.e. the {@linkplain GrpcPayloadJsonConverter} bean.
-		 *
-		 * @param converter converts messages to filtered JSON
-		 * @return this builder
-		 */
-
-		public Builder defaultRequestPayloadConverter(GrpcPayloadJsonConverter converter) {
-			filters.setDefaultRequestPayloadConverter(converter);
-			return this;
-		}
-
-		/**
-		 * Set the converter for request bodies of a service, independently of the logging configured for the service.
-		 *
-		 * @param serviceName service name
-		 * @param converter converts messages to filtered JSON
-		 * @return this builder
-		 */
-
-		public Builder requestPayloadConverterForService(String serviceName, GrpcPayloadJsonConverter converter) {
-			return requestPayloadConverterForService(serviceName, Collections.emptySet(), converter);
-		}
-
-		public Builder requestPayloadConverterForService(String serviceName, String method, GrpcPayloadJsonConverter converter) {
-			return requestPayloadConverterForService(serviceName, Set.of(method), converter);
-		}
-
-		public Builder requestPayloadConverterForService(String serviceName, MethodDescriptor<?, ?> method, GrpcPayloadJsonConverter converter) {
-			return requestPayloadConverterForService(serviceName, Set.of(method.getBareMethodName()), converter);
-		}
-
-		/**
-		 * Set the converter for request bodies of a service or some of its methods. The most specific converter applies:
-		 * method, service, then default.
-		 *
-		 * @param serviceName service name
-		 * @param methods method names, or empty for the whole service
-		 * @param converter converts messages to filtered JSON
-		 * @return this builder
-		 */
-
-		public Builder requestPayloadConverterForService(String serviceName, Set<String> methods, GrpcPayloadJsonConverter converter) {
-			filters.putRequestPayloadConverter(serviceName, methods, converter);
-			return this;
-		}
-
-		/**
-		 * Set the converter for response bodies of all services, unless another converter is configured for the service or method.
-		 * If no converter is configured, the converter of the logging interceptor is used, i.e. the {@linkplain GrpcPayloadJsonConverter} bean.
-		 *
-		 * @param converter converts messages to filtered JSON
-		 * @return this builder
-		 */
-
-		public Builder defaultResponsePayloadConverter(GrpcPayloadJsonConverter converter) {
-			filters.setDefaultResponsePayloadConverter(converter);
-			return this;
-		}
-
-		/**
-		 * Set the converter for response bodies of a service, independently of the logging configured for the service.
-		 *
-		 * @param serviceName service name
-		 * @param converter converts messages to filtered JSON
-		 * @return this builder
-		 */
-
-		public Builder responsePayloadConverterForService(String serviceName, GrpcPayloadJsonConverter converter) {
-			return responsePayloadConverterForService(serviceName, Collections.emptySet(), converter);
-		}
-
-		public Builder responsePayloadConverterForService(String serviceName, String method, GrpcPayloadJsonConverter converter) {
-			return responsePayloadConverterForService(serviceName, Set.of(method), converter);
-		}
-
-		public Builder responsePayloadConverterForService(String serviceName, MethodDescriptor<?, ?> method, GrpcPayloadJsonConverter converter) {
-			return responsePayloadConverterForService(serviceName, Set.of(method.getBareMethodName()), converter);
-		}
-
-		/**
-		 * Set the converter for response bodies of a service or some of its methods. The most specific converter applies:
-		 * method, service, then default.
-		 *
-		 * @param serviceName service name
-		 * @param methods method names, or empty for the whole service
-		 * @param converter converts messages to filtered JSON
-		 * @return this builder
-		 */
-
-		public Builder responsePayloadConverterForService(String serviceName, Set<String> methods, GrpcPayloadJsonConverter converter) {
-			filters.putResponsePayloadConverter(serviceName, methods, converter);
-			return this;
-		}
-
-		/**
-		 * Filter request and response bodies of all services, unless another filter or converter is configured for the service or method.
+		 * Filter request and response bodies of all services, unless another filter is configured for the service or method.
 		 *
 		 * @param filter defines the filtering, i.e. {@code filter -> filter.withAnonymizeKeys("password")}
 		 * @return this builder
-		 * @throws IllegalStateException if no available {@linkplain GrpcPayloadJsonConverterProvider} supports all the filtering
 		 */
 
 		public Builder defaultPayloadFilter(Consumer<GrpcPayloadFilterDefinition.Builder> filter) {
-			return defaultPayloadConverter(GrpcPayloadJsonConverterProviders.create(filter));
+			GrpcPayloadFilterDefinition definition = toDefinition(filter);
+			filters.setDefaultRequestPayloadFilter(definition);
+			filters.setDefaultResponsePayloadFilter(definition);
+			return this;
 		}
 
 		public Builder payloadFilterForService(String serviceName, Consumer<GrpcPayloadFilterDefinition.Builder> filter) {
@@ -206,31 +63,36 @@ public class GrpcClientLoggingFilters {
 		}
 
 		/**
-		 * Filter request and response bodies of a service or some of its methods, using a converter from the first available
-		 * {@linkplain GrpcPayloadJsonConverterProvider} which supports all the filtering. This configures the converter, so it replaces any
-		 * filter or converter already configured for the same service or methods; filters are not combined.
+		 * Filter request and response bodies of a service or some of its methods, independently of the logging configured for them.
+		 * Performed by the configured {@linkplain GrpcPayloadJsonConverterFactory}, otherwise by the first available
+		 * {@linkplain GrpcPayloadJsonConverterProvider} which supports it.
+		 * <br><br>
+		 * The most specific filter applies (filters are not combined): method, service, then default. An empty filter turns filtering off.
 		 *
 		 * @param serviceName service name
 		 * @param methods method names, or empty for the whole service
 		 * @param filter defines the filtering, i.e. {@code filter -> filter.withAnonymizeKeys("password")}
 		 * @return this builder
-		 * @throws IllegalStateException if no available provider supports all the filtering
 		 */
 
 		public Builder payloadFilterForService(String serviceName, Set<String> methods, Consumer<GrpcPayloadFilterDefinition.Builder> filter) {
-			return payloadConverterForService(serviceName, methods, GrpcPayloadJsonConverterProviders.create(filter));
+			GrpcPayloadFilterDefinition definition = toDefinition(filter);
+			filters.putRequestPayloadFilter(serviceName, methods, definition);
+			filters.putResponsePayloadFilter(serviceName, methods, definition);
+			return this;
 		}
 
 		/**
-		 * Filter request bodies of all services, unless another filter or converter is configured for the service or method.
+		 * Filter request bodies of all services, unless another filter is configured for the service or method.
 		 *
 		 * @param filter defines the filtering, i.e. {@code filter -> filter.withAnonymizeKeys("password")}
 		 * @return this builder
-		 * @throws IllegalStateException if no available {@linkplain GrpcPayloadJsonConverterProvider} supports all the filtering
 		 */
 
 		public Builder defaultRequestPayloadFilter(Consumer<GrpcPayloadFilterDefinition.Builder> filter) {
-			return defaultRequestPayloadConverter(GrpcPayloadJsonConverterProviders.create(filter));
+			GrpcPayloadFilterDefinition definition = toDefinition(filter);
+			filters.setDefaultRequestPayloadFilter(definition);
+			return this;
 		}
 
 		public Builder requestPayloadFilterForService(String serviceName, Consumer<GrpcPayloadFilterDefinition.Builder> filter) {
@@ -246,31 +108,35 @@ public class GrpcClientLoggingFilters {
 		}
 
 		/**
-		 * Filter request bodies of a service or some of its methods, using a converter from the first available
-		 * {@linkplain GrpcPayloadJsonConverterProvider} which supports all the filtering. This configures the converter, so it replaces any
-		 * filter or converter already configured for the same service or methods; filters are not combined.
+		 * Filter request bodies of a service or some of its methods, independently of the logging configured for them.
+		 * Performed by the configured {@linkplain GrpcPayloadJsonConverterFactory}, otherwise by the first available
+		 * {@linkplain GrpcPayloadJsonConverterProvider} which supports it.
+		 * <br><br>
+		 * The most specific filter applies (filters are not combined): method, service, then default. An empty filter turns filtering off.
 		 *
 		 * @param serviceName service name
 		 * @param methods method names, or empty for the whole service
 		 * @param filter defines the filtering, i.e. {@code filter -> filter.withAnonymizeKeys("password")}
 		 * @return this builder
-		 * @throws IllegalStateException if no available provider supports all the filtering
 		 */
 
 		public Builder requestPayloadFilterForService(String serviceName, Set<String> methods, Consumer<GrpcPayloadFilterDefinition.Builder> filter) {
-			return requestPayloadConverterForService(serviceName, methods, GrpcPayloadJsonConverterProviders.create(filter));
+			GrpcPayloadFilterDefinition definition = toDefinition(filter);
+			filters.putRequestPayloadFilter(serviceName, methods, definition);
+			return this;
 		}
 
 		/**
-		 * Filter response bodies of all services, unless another filter or converter is configured for the service or method.
+		 * Filter response bodies of all services, unless another filter is configured for the service or method.
 		 *
 		 * @param filter defines the filtering, i.e. {@code filter -> filter.withAnonymizeKeys("password")}
 		 * @return this builder
-		 * @throws IllegalStateException if no available {@linkplain GrpcPayloadJsonConverterProvider} supports all the filtering
 		 */
 
 		public Builder defaultResponsePayloadFilter(Consumer<GrpcPayloadFilterDefinition.Builder> filter) {
-			return defaultResponsePayloadConverter(GrpcPayloadJsonConverterProviders.create(filter));
+			GrpcPayloadFilterDefinition definition = toDefinition(filter);
+			filters.setDefaultResponsePayloadFilter(definition);
+			return this;
 		}
 
 		public Builder responsePayloadFilterForService(String serviceName, Consumer<GrpcPayloadFilterDefinition.Builder> filter) {
@@ -286,19 +152,69 @@ public class GrpcClientLoggingFilters {
 		}
 
 		/**
-		 * Filter response bodies of a service or some of its methods, using a converter from the first available
-		 * {@linkplain GrpcPayloadJsonConverterProvider} which supports all the filtering. This configures the converter, so it replaces any
-		 * filter or converter already configured for the same service or methods; filters are not combined.
+		 * Filter response bodies of a service or some of its methods, independently of the logging configured for them.
+		 * Performed by the configured {@linkplain GrpcPayloadJsonConverterFactory}, otherwise by the first available
+		 * {@linkplain GrpcPayloadJsonConverterProvider} which supports it.
+		 * <br><br>
+		 * The most specific filter applies (filters are not combined): method, service, then default. An empty filter turns filtering off.
 		 *
 		 * @param serviceName service name
 		 * @param methods method names, or empty for the whole service
 		 * @param filter defines the filtering, i.e. {@code filter -> filter.withAnonymizeKeys("password")}
 		 * @return this builder
-		 * @throws IllegalStateException if no available provider supports all the filtering
 		 */
 
 		public Builder responsePayloadFilterForService(String serviceName, Set<String> methods, Consumer<GrpcPayloadFilterDefinition.Builder> filter) {
-			return responsePayloadConverterForService(serviceName, methods, GrpcPayloadJsonConverterProviders.create(filter));
+			GrpcPayloadFilterDefinition definition = toDefinition(filter);
+			filters.putResponsePayloadFilter(serviceName, methods, definition);
+			return this;
+		}
+
+		/**
+		 * Set the factory which creates payload converters for all services, unless another factory is configured for the service or method.
+		 * Without a factory, bodies without a filter are converted by the converter of the logging interceptor, i.e. the
+		 * {@linkplain GrpcPayloadJsonConverter} bean, and other bodies using the available {@linkplain GrpcPayloadJsonConverterProvider}s.
+		 *
+		 * @param factory creates a converter from a filter definition
+		 * @return this builder
+		 */
+
+		public Builder defaultPayloadConverterFactory(GrpcPayloadJsonConverterFactory factory) {
+			filters.setDefaultPayloadConverterFactory(factory);
+			return this;
+		}
+
+		public Builder payloadConverterFactoryForService(String serviceName, GrpcPayloadJsonConverterFactory factory) {
+			return payloadConverterFactoryForService(serviceName, Collections.emptySet(), factory);
+		}
+
+		public Builder payloadConverterFactoryForService(String serviceName, String method, GrpcPayloadJsonConverterFactory factory) {
+			return payloadConverterFactoryForService(serviceName, Set.of(method), factory);
+		}
+
+		public Builder payloadConverterFactoryForService(String serviceName, MethodDescriptor<?, ?> method, GrpcPayloadJsonConverterFactory factory) {
+			return payloadConverterFactoryForService(serviceName, Set.of(method.getBareMethodName()), factory);
+		}
+
+		/**
+		 * Set the factory which creates payload converters for a service or some of its methods, independently of the logging and filters
+		 * configured for them. Also used if no filter is configured. The most specific factory applies: method, service, then default.
+		 *
+		 * @param serviceName service name
+		 * @param methods method names, or empty for the whole service
+		 * @param factory creates a converter from a filter definition
+		 * @return this builder
+		 */
+
+		public Builder payloadConverterFactoryForService(String serviceName, Set<String> methods, GrpcPayloadJsonConverterFactory factory) {
+			filters.putPayloadConverterFactory(serviceName, methods, factory);
+			return this;
+		}
+
+		private static GrpcPayloadFilterDefinition toDefinition(Consumer<GrpcPayloadFilterDefinition.Builder> filter) {
+			GrpcPayloadFilterDefinition.Builder builder = GrpcPayloadFilterDefinition.newBuilder();
+			filter.accept(builder);
+			return builder.build();
 		}
 
 		public Builder fullLoggingForService(String serviceName, String ... methods) {
@@ -382,6 +298,7 @@ public class GrpcClientLoggingFilters {
 		 * Build the filters.
 		 *
 		 * @return filters
+		 * @throws IllegalStateException if filtering is defined for logged bodies, but not supported by any available implementation
 		 */
 
 		public GrpcClientLoggingFilters build() {

@@ -144,7 +144,7 @@ public class GrpcPayloadTest {
         GrpcPayload payload = new GrpcPayload(request, m -> {
             count.incrementAndGet();
             return "{\"a\":1}";
-        }, true);
+        }, true, -1);
         assertThat(payload.isDeferredToEncoder()).isTrue();
 
         payload.prepareForWrite();
@@ -188,6 +188,16 @@ public class GrpcPayloadTest {
         assertThat(new GrpcPayload(request, m -> "{}").getBody()).isNull();
         assertThat(new GrpcPayload(request, m -> null).getBody()).isNull();
         assertThat(new GrpcPayload(null, m -> "not invoked").getBody()).isNull();
+    }
+
+    @Test
+    public void omitsTooLargeBody() {
+        GrpcPayloadJsonConverter converter = m -> "{\"a\":1}";
+
+        assertThat(new GrpcPayload(request, converter, false, 7).getBody()).isEqualTo("{\"a\":1}");
+        assertThat(new GrpcPayload(request, converter, false, 6).getBody()).isEqualTo("\"Omitted JSON message size 7\"");
+        assertThat(new GrpcPayload(request, converter, true, 6).getBody()).isEqualTo("\"Omitted JSON message size 7\"");
+        assertThat(new GrpcPayload(request, converter, false, -1).getBody()).isEqualTo("{\"a\":1}");
     }
 
     @Test
