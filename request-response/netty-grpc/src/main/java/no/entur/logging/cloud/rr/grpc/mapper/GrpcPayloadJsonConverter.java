@@ -8,15 +8,20 @@ import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilterDefinition;
 import java.io.IOException;
 
 /**
- * Converts protobuf messages to JSON. Implement this to plug in another converter per service and/or method, see
+ * Converts protobuf messages to JSON. The default can be replaced, and other converters can be configured per service and/or method, see
  * {@code payloadConverterForService(..)} in {@linkplain no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters.Builder}
  * and {@linkplain no.entur.logging.cloud.rr.grpc.filter.GrpcClientLoggingFilters.Builder}.
  * <br><br>
  * A converter which can filter bodies while converting implements both {@linkplain #supports(GrpcBodyFilterCapability)} and
  * {@linkplain #withDefinition(GrpcBodyFilterDefinition)}.
  * <br><br>
- * Implementations must be thread-safe. If {@linkplain #isDeferrable(MessageOrBuilder)} returns true, they must also not log,
- * or depend on the state of the calling thread, while converting; see {@linkplain GrpcPayloadJsonMapper}.
+ * Implementations must be thread-safe. If conversion is deferred (with on-demand logging, or with
+ * {@code entur.logging.request-response.grpc.defer-body-mapping-to-encoder}), this might run on another thread than the one which
+ * handles the call, so it must not depend on that thread's state, such as the MDC, the gRPC {@code Context} or other ThreadLocals.
+ * <br><br>
+ * <b>Must not log while converting a deferred body</b>:
+ * with {@code defer-body-mapping-to-encoder}, this runs on the async appender's worker thread, which is the only thread
+ * emptying the log queue, and logging there while the queue is full would block the worker for good.
  */
 
 @FunctionalInterface
@@ -57,8 +62,12 @@ public interface GrpcPayloadJsonConverter {
     }
 
     /**
-     * Check whether conversion can be deferred until the body is actually logged. A deferred message is retained until then,
-     * so only return true for messages of limited size.
+     * Check whether conversion can be deferred until the body is actually logged. A deferred message is retained until then, so
+     * return false for messages which are better converted right away, i.e. messages which are too large to be logged: converting
+     * them is cheap (the body only describes the message) and releases the message.
+     * <br><br>
+     * Returns false by default, so that only converters which bound the size of retained messages, like
+     * {@linkplain JsonFormatGrpcPayloadJsonConverter}, defer conversion. A converter which wraps another converter should delegate this method too.
      *
      * @param message message
      * @return true if conversion can be deferred

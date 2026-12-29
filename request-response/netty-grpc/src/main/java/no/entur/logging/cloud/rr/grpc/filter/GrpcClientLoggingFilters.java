@@ -2,7 +2,6 @@ package no.entur.logging.cloud.rr.grpc.filter;
 
 import io.grpc.MethodDescriptor;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
-import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonMapper;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -36,7 +35,7 @@ public class GrpcClientLoggingFilters {
 
 		/**
 		 * Set the payload converter for all services, unless another converter is configured for the service or method.
-		 * If no converter is configured, payloads are mapped by the {@linkplain GrpcPayloadJsonMapper} of the logging interceptor.
+		 * If no converter is configured, the converter of the logging interceptor is used, i.e. the {@linkplain GrpcPayloadJsonConverter} bean.
 		 *
 		 * @param converter protobuf to JSON converter
 		 * @return this builder
@@ -83,16 +82,76 @@ public class GrpcClientLoggingFilters {
 		}
 
 		/**
+		 * Set the filter for request and response bodies of all services, unless another filter is configured for the service or method.
+		 * Applied to the converted JSON. Which filtering to perform can be defined using i.e. {@linkplain #defaultRequestBodyFilter(Consumer)}.
+		 *
+		 * @param filter body filter
+		 * @return this builder
+		 */
+
+		public Builder defaultBodyFilter(GrpcBodyFilter filter) {
+			return defaultBodyFilter(filter, filter);
+		}
+
+		/**
+		 * Set the filters for request and response bodies of all services, unless other filters are configured for the service or method.
+		 *
+		 * @param requestFilter request body filter, or null for none
+		 * @param responseFilter response body filter, or null for none
+		 * @return this builder
+		 */
+
+		public Builder defaultBodyFilter(GrpcBodyFilter requestFilter, GrpcBodyFilter responseFilter) {
+			filters.setDefaultBodyFilters(requestFilter, responseFilter);
+			return this;
+		}
+
+		/**
+		 * Set the filter for request and response bodies of a service, independently of the logging configured for the service.
+		 *
+		 * @param serviceName service name
+		 * @param filter body filter
+		 * @return this builder
+		 */
+
+		public Builder bodyFilterForService(String serviceName, GrpcBodyFilter filter) {
+			return bodyFilterForService(serviceName, Collections.emptySet(), filter, filter);
+		}
+
+		public Builder bodyFilterForService(String serviceName, String method, GrpcBodyFilter filter) {
+			return bodyFilterForService(serviceName, Set.of(method), filter, filter);
+		}
+
+		public Builder bodyFilterForService(String serviceName, MethodDescriptor<?, ?> method, GrpcBodyFilter filter) {
+			return bodyFilterForService(serviceName, Set.of(method.getBareMethodName()), filter, filter);
+		}
+
+		/**
+		 * Set the filters for request and/or response bodies of a service or some of its methods. The most specific filter applies:
+		 * method, service, then default.
+		 *
+		 * @param serviceName service name
+		 * @param methods method names, or empty for the whole service
+		 * @param requestFilter request body filter, or null to fall back to the service (or default) request body filter
+		 * @param responseFilter response body filter, or null to fall back to the service (or default) response body filter
+		 * @return this builder
+		 */
+
+		public Builder bodyFilterForService(String serviceName, Set<String> methods, GrpcBodyFilter requestFilter, GrpcBodyFilter responseFilter) {
+			filters.putBodyFilters(serviceName, methods, requestFilter, responseFilter);
+			return this;
+		}
+
+		/**
 		 * Filter request bodies of all services, unless another request body filter is configured for the service or method.
-		 * Performed by the payload converter or by the {@linkplain GrpcBodyFilter} of the {@linkplain GrpcLogFilter}, so one of
-		 * them must support it, see {@linkplain GrpcBodyFilter#supports(GrpcBodyFilterCapability)}.
+		 * Performed by the configured payload converter or {@linkplain GrpcBodyFilter}, so one of them must support it, see {@linkplain GrpcBodyFilter#supports(GrpcBodyFilterCapability)}.
 		 *
 		 * @param filter defines the filter, i.e. {@code filter -> filter.withAnonymizeKeys("password")}
 		 * @return this builder
 		 */
 
 		public Builder defaultRequestBodyFilter(Consumer<GrpcBodyFilterDefinition.Builder> filter) {
-			filters.setDefaultRequestBodyFilter(toFilter(filter));
+			filters.setDefaultRequestDefinition(toDefinition(filter));
 			return this;
 		}
 
@@ -127,21 +186,20 @@ public class GrpcClientLoggingFilters {
 		 */
 
 		public Builder requestBodyFilterForService(String serviceName, Set<String> methods, Consumer<GrpcBodyFilterDefinition.Builder> filter) {
-			filters.putRequestBodyFilter(serviceName, methods, toFilter(filter));
+			filters.putRequestDefinition(serviceName, methods, toDefinition(filter));
 			return this;
 		}
 
 		/**
 		 * Filter response bodies of all services, unless another response body filter is configured for the service or method.
-		 * Performed by the payload converter or by the {@linkplain GrpcBodyFilter} of the {@linkplain GrpcLogFilter}, so one of
-		 * them must support it, see {@linkplain GrpcBodyFilter#supports(GrpcBodyFilterCapability)}.
+		 * Performed by the configured payload converter or {@linkplain GrpcBodyFilter}, so one of them must support it, see {@linkplain GrpcBodyFilter#supports(GrpcBodyFilterCapability)}.
 		 *
 		 * @param filter defines the filter, i.e. {@code filter -> filter.withAnonymizeKeys("password")}
 		 * @return this builder
 		 */
 
 		public Builder defaultResponseBodyFilter(Consumer<GrpcBodyFilterDefinition.Builder> filter) {
-			filters.setDefaultResponseBodyFilter(toFilter(filter));
+			filters.setDefaultResponseDefinition(toDefinition(filter));
 			return this;
 		}
 
@@ -176,11 +234,11 @@ public class GrpcClientLoggingFilters {
 		 */
 
 		public Builder responseBodyFilterForService(String serviceName, Set<String> methods, Consumer<GrpcBodyFilterDefinition.Builder> filter) {
-			filters.putResponseBodyFilter(serviceName, methods, toFilter(filter));
+			filters.putResponseDefinition(serviceName, methods, toDefinition(filter));
 			return this;
 		}
 
-		private static GrpcBodyFilterDefinition toFilter(Consumer<GrpcBodyFilterDefinition.Builder> consumer) {
+		private static GrpcBodyFilterDefinition toDefinition(Consumer<GrpcBodyFilterDefinition.Builder> consumer) {
 			GrpcBodyFilterDefinition.Builder builder = GrpcBodyFilterDefinition.newBuilder();
 			consumer.accept(builder);
 			return builder.build();

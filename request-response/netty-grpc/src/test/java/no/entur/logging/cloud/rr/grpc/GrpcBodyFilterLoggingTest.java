@@ -13,7 +13,6 @@ import no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters;
 import no.entur.logging.cloud.rr.grpc.mapper.DefaultMetadataJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcMetadataJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
-import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.JsonPrinterFactory;
 import no.entur.logging.cloud.rr.grpc.mapper.JsonPrinterStatusMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.TypeRegistryFactory;
@@ -118,15 +117,15 @@ public class GrpcBodyFilterLoggingTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     public void testPayloadConverterAndFilterPerMethod(boolean deferredBodyMapping) throws Exception {
-        // greeting1 uses its own converter, and the other methods the mapper of the interceptors
-        GrpcPayloadJsonMapper payloadJsonMapper = (m, filter) -> "\"standard\"";
+        // greeting1 uses its own converter, and the other methods the converter of the interceptors
+        GrpcPayloadJsonConverter defaultConverter = message -> "\"standard\"";
         GrpcPayloadJsonConverter greeting1Converter = new MessageFieldConverter(GrpcBodyFilterDefinition.NONE);
         GrpcMetadataJsonMapper metadataJsonMapper = new DefaultMetadataJsonMapper(new JsonPrinterStatusMapper(JsonPrinterFactory.createPrinter(false, TypeRegistryFactory.createDefaultTypeRegistry())), new HashMap<>());
 
 
         CapturingGrpcSink serverSink = new CapturingGrpcSink();
         GrpcLoggingServerInterceptor serverInterceptor = GrpcLoggingServerInterceptor.newBuilder()
-                .withPayloadJsonMapper(payloadJsonMapper)
+                .withPayloadConverter(defaultConverter)
                 .withMetadataJsonMapper(metadataJsonMapper)
                 .withSink(serverSink)
                 .withDeferredBodyMapping(deferredBodyMapping)
@@ -140,7 +139,7 @@ public class GrpcBodyFilterLoggingTest {
 
         CapturingGrpcSink clientSink = new CapturingGrpcSink();
         GrpcLoggingClientInterceptor clientInterceptor = GrpcLoggingClientInterceptor.newBuilder()
-                .withPayloadJsonMapper(payloadJsonMapper)
+                .withPayloadConverter(defaultConverter)
                 .withMetadataJsonMapper(metadataJsonMapper)
                 .withSink(clientSink)
                 .withDeferredBodyMapping(deferredBodyMapping)

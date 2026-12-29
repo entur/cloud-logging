@@ -4,10 +4,9 @@ import com.google.protobuf.util.JsonFormat;
 import no.entur.logging.cloud.rr.grpc.GrpcSink;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcClientLoggingFilters;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters;
-import no.entur.logging.cloud.rr.grpc.mapper.DefaultGrpcPayloadJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.DefaultMetadataJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcMetadataJsonMapper;
-import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonMapper;
+import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcStatusMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.JsonFormatGrpcPayloadJsonConverter;
 import no.entur.logging.cloud.rr.grpc.mapper.JsonPrinterFactory;
@@ -76,17 +75,8 @@ public class RequestResponseGrpcAutoConfiguration extends AbstractRequestRespons
     }
 
     @Bean
-    @ConditionalOnMissingBean(GrpcPayloadJsonMapper.class)
-    public GrpcPayloadJsonMapper grpcPayloadJsonMapper(JsonFormat.TypeRegistry typeRegistry) {
-        JsonFormat.Printer printer = JsonPrinterFactory.createPrinter(false, typeRegistry);
-        int max = getMaxBodySize();
-        return new DefaultGrpcPayloadJsonMapper(printer, max, max / 2);
-    }
-
-    // for use per service and/or method, see GrpcServerLoggingFilters and GrpcClientLoggingFilters
-    @Bean
-    @ConditionalOnMissingBean(JsonFormatGrpcPayloadJsonConverter.class)
-    public JsonFormatGrpcPayloadJsonConverter jsonFormatGrpcPayloadJsonConverter(JsonFormat.TypeRegistry typeRegistry) {
+    @ConditionalOnMissingBean(GrpcPayloadJsonConverter.class)
+    public JsonFormatGrpcPayloadJsonConverter grpcPayloadJsonConverter(JsonFormat.TypeRegistry typeRegistry) {
         JsonFormat.Printer printer = JsonPrinterFactory.createPrinter(false, typeRegistry);
         int max = getMaxBodySize();
         return new JsonFormatGrpcPayloadJsonConverter(printer, max, max / 2);
@@ -112,8 +102,8 @@ public class RequestResponseGrpcAutoConfiguration extends AbstractRequestRespons
 
     @Bean
     @ConditionalOnMissingBean(OrderedGrpcLoggingClientInterceptor.class)
-    public OrderedGrpcLoggingClientInterceptor orderedGrpcLoggingClientInterceptor(GrpcPayloadJsonMapper grpcPayloadJsonMapper, GrpcMetadataJsonMapper grpcMetadataJsonMapper, GrpcSink grpcSink, GrpcClientLoggingFilters grpcServiceLoggingFilters) {
-        return new OrderedGrpcLoggingClientInterceptor(grpcSink, grpcServiceLoggingFilters, grpcMetadataJsonMapper, grpcPayloadJsonMapper, deferredBodyMapping, deferBodyMappingToEncoder, clientInterceptorOrder);
+    public OrderedGrpcLoggingClientInterceptor orderedGrpcLoggingClientInterceptor(GrpcPayloadJsonConverter grpcPayloadJsonConverter, GrpcMetadataJsonMapper grpcMetadataJsonMapper, GrpcSink grpcSink, GrpcClientLoggingFilters grpcServiceLoggingFilters) {
+        return new OrderedGrpcLoggingClientInterceptor(grpcSink, grpcServiceLoggingFilters, grpcMetadataJsonMapper, grpcPayloadJsonConverter, deferredBodyMapping, deferBodyMappingToEncoder, clientInterceptorOrder);
     }
 
     @Bean

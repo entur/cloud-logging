@@ -28,17 +28,18 @@ The only built-in path matcher is a prefix matcher, supply a custom `GrpcLogFilt
 matching, i.e. using Spring's Antmatcher.
 
 ### Payload converter
-Request and response bodies are converted to JSON by the `GrpcPayloadJsonMapper` of the interceptor, normally using the standard protobuf
-converter (`JsonFormat`). Use `payloadConverterForService(..)` or `defaultPayloadConverter(..)` on `GrpcServerLoggingFilters` /
-`GrpcClientLoggingFilters` to plug in your own `GrpcPayloadJsonConverter` per service and/or method.
+Request and response bodies are converted to JSON by the `GrpcPayloadJsonConverter` of the interceptor, normally `JsonFormatGrpcPayloadJsonConverter`,
+which uses the standard protobuf converter (`JsonFormat`). Use `payloadConverterForService(..)` or `defaultPayloadConverter(..)` on
+`GrpcServerLoggingFilters` / `GrpcClientLoggingFilters` to plug in your own per service and/or method.
 
 ### Request and response body filtering
-Define filtering (anonymize, prune, max string length) per service and/or method. It is performed by the `GrpcBodyFilter` of the
-`GrpcLogFilter` or by the payload converter, whichever supports it (`supports(..)`); the included ones do not.
+Define filtering (anonymize, prune, max string length) per service and/or method. It is performed by the
+`GrpcBodyFilter` or by the payload converter, whichever supports it (`supports(..)`); the included ones do not.
 
 ```java
 GrpcServerLoggingFilters.newBuilder()
-    .defaultFilter(GrpcLogFilter.newBuilder().withRequest().withResponse().withRequestBodyFilter(myBodyFilter).withResponseBodyFilter(myBodyFilter).build())
+    .classicDefaultLogging()
+    .defaultBodyFilter(myBodyFilter)
     .requestBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, filter -> filter.withAnonymizeKeys("message"))
     .responseBodyFilterForService(GreetingServiceGrpc.SERVICE_NAME, GreetingServiceGrpc.getGreeting1Method(), filter -> filter.withMaxStringLength(1024))
     .build();

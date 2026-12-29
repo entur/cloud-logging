@@ -4,7 +4,7 @@ import no.entur.logging.cloud.rr.grpc.GrpcLoggingServerInterceptor;
 import no.entur.logging.cloud.rr.grpc.GrpcSink;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcMetadataJsonMapper;
-import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonMapper;
+import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 
@@ -16,20 +16,20 @@ public class OrderedGrpcLoggingServerInterceptor extends GrpcLoggingServerInterc
             GrpcSink sink,
             GrpcServerLoggingFilters filters,
             GrpcMetadataJsonMapper metadataJsonMapper,
-            GrpcPayloadJsonMapper payloadJsonMapper,
+            GrpcPayloadJsonConverter payloadConverter,
             int order) {
-        this(sink, filters, metadataJsonMapper, payloadJsonMapper, false, false, order);
+        this(sink, filters, metadataJsonMapper, payloadConverter, false, false, order);
     }
 
     public OrderedGrpcLoggingServerInterceptor(
             GrpcSink sink,
             GrpcServerLoggingFilters filters,
             GrpcMetadataJsonMapper metadataJsonMapper,
-            GrpcPayloadJsonMapper payloadJsonMapper,
+            GrpcPayloadJsonConverter payloadConverter,
             boolean deferredBodyMapping,
             boolean deferBodyMappingToEncoder,
             int order) {
-        super(sink, filters, metadataJsonMapper, payloadJsonMapper, deferredBodyMapping, deferBodyMappingToEncoder);
+        super(sink, filters, metadataJsonMapper, payloadConverter, deferredBodyMapping, deferBodyMappingToEncoder);
         this.order = order;
     }
 

@@ -2,7 +2,7 @@ package no.entur.logging.cloud.rr.grpc.filter;
 
 import com.google.protobuf.MessageOrBuilder;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
-import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonMapper;
+import no.entur.logging.cloud.rr.grpc.message.GrpcPayload;
 import org.entur.oidc.grpc.test.GreetingRequest;
 import org.entur.oidc.grpc.test.GreetingServiceGrpc;
 import org.junit.jupiter.api.Test;
@@ -93,9 +93,9 @@ public class GrpcClientLoggingFiltersTest {
         assertThat(filters.getFilter("a", "full")).isSameInstanceAs(GrpcLogFilter.FULL);
         assertThat(filters.getFilter("a", "summary")).isSameInstanceAs(GrpcLogFilter.SUMMARY);
 
-        // i.e. the mapper of the interceptor
-        assertThat(filters.getFilter("a", "full").getRequestPayloadJsonMapper()).isNull();
-        assertThat(filters.getFilter("a", "full").getResponsePayloadJsonMapper()).isNull();
+        // i.e. the converter of the interceptor
+        assertThat(filters.getFilter("a", "full").getRequestPayloadConverter()).isNull();
+        assertThat(filters.getFilter("a", "full").getResponsePayloadConverter()).isNull();
     }
 
     @Test
@@ -110,8 +110,8 @@ public class GrpcClientLoggingFiltersTest {
         assertPayloads(filters.getFilter("a", "other"), "service", "service");
         assertPayloads(filters.getFilter("a", "method"), "method", "method");
         assertPayloads(filters.getFilter("b", greeting1), "greeting1", "greeting1");
-        assertThat(filters.getFilter("b", "other").getRequestPayloadJsonMapper()).isNull();
-        assertThat(filters.getFilter("other", "method").getRequestPayloadJsonMapper()).isNull();
+        assertThat(filters.getFilter("b", "other").getRequestPayloadConverter()).isNull();
+        assertThat(filters.getFilter("other", "method").getRequestPayloadConverter()).isNull();
 
         filters = builder.defaultPayloadConverter(message -> "default").build();
         assertPayloads(filters.getFilter("a", "other"), "service", "service");
@@ -143,8 +143,8 @@ public class GrpcClientLoggingFiltersTest {
         assertPayloads(filters.getFilter("b", "other"), NONE, NONE);
         assertPayloads(filters.getFilter("other", "method"), NONE, NONE);
 
-        // mappers (converters with a filter) are shared
-        assertThat(filters.getFilter("a", greeting1).getRequestPayloadJsonMapper()).isSameInstanceAs(filters.getFilter("b", "method").getRequestPayloadJsonMapper());
+        // converters with a definition are shared
+        assertThat(filters.getFilter("a", greeting1).getRequestPayloadConverter()).isSameInstanceAs(filters.getFilter("b", "method").getRequestPayloadConverter());
     }
 
     @Test
@@ -199,38 +199,59 @@ public class GrpcClientLoggingFiltersTest {
     @Test
     public void testBodyFilterPerformsFiltering() throws Exception {
         GrpcClientLoggingFilters.Builder builder = GrpcClientLoggingFilters.newBuilder()
-                .defaultFilter(GrpcLogFilter.newBuilder()
-                        .withRequest()
-                        .withResponse()
-                        .withRequestBodyFilter(new DescribingBodyFilter(Set.of(GrpcBodyFilterCapability.ANONYMIZE), ""))
-                        .build())
+                .classicDefaultLogging()
+                .defaultBodyFilter(new DescribingBodyFilter(Set.of(GrpcBodyFilterCapability.ANONYMIZE), ""), null)
                 .requestBodyFilterForService("a", anonymize);
 
-        // no converter, i.e. with the mapper of the interceptor
+        // no converter, i.e. with the converter of the interceptor
         GrpcLogFilter filter = builder.build().getFilter("a", "method");
-        assertThat(filter.getRequestPayloadJsonMapper()).isNull();
+        assertThat(filter.getRequestPayloadConverter()).isNull();
         assertThat(filter.getRequestBodyFilter().filterBody("json")).isEqualTo("json body filter [ANONYMIZE]");
         assertThat(filter.getResponseBodyFilter()).isSameInstanceAs(NoneGrpcBodyFilter.getInstance());
 
         // converter without support
         filter = builder.payloadConverterForService("a", notFiltering).build().getFilter("a", "method");
-        assertThat(filter.getRequestPayloadJsonMapper().map(GreetingRequest.getDefaultInstance(), filter.getRequestBodyFilter())).isEqualTo("not filtering body filter [ANONYMIZE]");
+        assertThat(getRequestBody(filter)).isEqualTo("not filtering body filter [ANONYMIZE]");
 
         // converter with support goes first
         filter = builder.payloadConverterForService("a", filtering).build().getFilter("a", "method");
-        assertThat(filter.getRequestPayloadJsonMapper().map(GreetingRequest.getDefaultInstance(), filter.getRequestBodyFilter())).isEqualTo(ANONYMIZE);
+        assertThat(getRequestBody(filter)).isEqualTo(ANONYMIZE);
 
         // no filtering defined
         assertThat(builder.build().getFilter("other", "method").getRequestBodyFilter().filterBody("json")).isEqualTo("json");
     }
 
     @Test
+    public void testBodyFilterPerServiceAndMethod() {
+        GrpcBodyFilter x = body -> body + "x";
+        GrpcBodyFilter y = body -> body + "y";
+        GrpcBodyFilter z = body -> body + "z";
+
+        GrpcClientLoggingFilters filters = GrpcClientLoggingFilters.newBuilder()
+                .classicDefaultLogging()
+                .defaultPayloadConverter(message -> "json ")
+                .defaultBodyFilter(x)
+                .bodyFilterForService("a", y)
+                .bodyFilterForService("a", "method", z)
+                .bodyFilterForService("b", GreetingServiceGrpc.getGreeting1Method(), y)
+                .bodyFilterForService("b", Set.of("response"), null, z)
+                // independent of the logging mode
+                .fullLoggingForService("a", "full")
+                .build();
+
+        assertPayloads(filters.getFilter("other", "method"), "json x", "json x");
+        assertPayloads(filters.getFilter("a", "other"), "json y", "json y");
+        assertPayloads(filters.getFilter("a", "full"), "json y", "json y");
+        assertPayloads(filters.getFilter("a", "method"), "json z", "json z");
+        assertPayloads(filters.getFilter("b", greeting1), "json y", "json y");
+        assertPayloads(filters.getFilter("b", "response"), "json x", "json z");
+    }
+
+    @Test
     public void testAllKindsOfFilteringMustBeSupported() {
         GrpcClientLoggingFilters.Builder builder = GrpcClientLoggingFilters.newBuilder()
-                .defaultFilter(GrpcLogFilter.newBuilder()
-                        .withRequest()
-                        .withRequestBodyFilter(new DescribingBodyFilter(Set.of(GrpcBodyFilterCapability.ANONYMIZE), ""))
-                        .build())
+                .classicDefaultLogging()
+                .defaultBodyFilter(new DescribingBodyFilter(Set.of(GrpcBodyFilterCapability.ANONYMIZE), ""))
                 .requestBodyFilterForService("a", filter -> filter.withAnonymizeKeys("message").withMaxStringLength(16));
 
         IllegalStateException e = assertThrows(IllegalStateException.class, builder::build);
@@ -263,12 +284,16 @@ public class GrpcClientLoggingFiltersTest {
         assertThrows(IllegalArgumentException.class, builder::build);
     }
 
-    private static void assertPayloads(GrpcLogFilter filter, String request, String response) throws Exception {
-        assertThat(map(filter.getRequestPayloadJsonMapper())).isEqualTo(request);
-        assertThat(map(filter.getResponsePayloadJsonMapper())).isEqualTo(response);
+    private static void assertPayloads(GrpcLogFilter filter, String request, String response) {
+        assertThat(getRequestBody(filter)).isEqualTo(request);
+        assertThat(getResponseBody(filter)).isEqualTo(response);
     }
 
-    private static String map(GrpcPayloadJsonMapper mapper) throws Exception {
-        return mapper.map(GreetingRequest.getDefaultInstance(), NoneGrpcBodyFilter.getInstance());
+    private static String getRequestBody(GrpcLogFilter filter) {
+        return new GrpcPayload(GreetingRequest.getDefaultInstance(), filter.getRequestBodyFilter(), filter.getRequestPayloadConverter()).getBody();
+    }
+
+    private static String getResponseBody(GrpcLogFilter filter) {
+        return new GrpcPayload(GreetingRequest.getDefaultInstance(), filter.getResponseBodyFilter(), filter.getResponsePayloadConverter()).getBody();
     }
 }

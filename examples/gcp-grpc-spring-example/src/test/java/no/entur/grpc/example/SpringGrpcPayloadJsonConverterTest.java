@@ -19,7 +19,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.test.annotation.DirtiesContext;
 
 /**
- * Payload converters per method: a custom converter with a request body filter, JsonFormat, a custom converter without filtering and the default mapper.
+ * Payload converters per method: a custom converter with a request body filter, JsonFormat, a custom converter without filtering and the default converter.
  */
 @SpringBootTest
 @DirtiesContext
@@ -121,7 +121,7 @@ public class SpringGrpcPayloadJsonConverterTest extends SpringAbstractGrpcTest {
 	}
 
 	@Test
-	public void testDefaultMapper(LogStatements statements) throws InterruptedException {
+	public void testDefaultConverter(LogStatements statements) throws InterruptedException {
 		GreetingServiceGrpc.GreetingServiceBlockingStub stub = stub();
 		try {
 			stub.fullLogging(request);

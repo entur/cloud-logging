@@ -4,8 +4,10 @@ import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Message;
 import com.google.protobuf.MessageOrBuilder;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilter;
-import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonMapper;
+import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
 import tools.jackson.core.io.JsonStringEncoder;
+
+import java.io.IOException;
 
 /**
  * Message body, mapped to JSON at most once. Mapping can be deferred until the body is actually logged,
@@ -52,7 +54,7 @@ public class GrpcPayload {
 
     protected volatile MessageOrBuilder message;
     protected final GrpcBodyFilter filter;
-    protected final GrpcPayloadJsonMapper mapper;
+    protected final GrpcPayloadJsonConverter converter;
     protected final boolean deferToEncoder;
 
     protected volatile boolean mapped;
@@ -63,11 +65,11 @@ public class GrpcPayload {
      *
      * @param message message
      * @param filter body filter
-     * @param mapper message to JSON mapper
+     * @param converter message to JSON converter
      */
 
-    public GrpcPayload(MessageOrBuilder message, GrpcBodyFilter filter, GrpcPayloadJsonMapper mapper) {
-        this(message, filter, mapper, false);
+    public GrpcPayload(MessageOrBuilder message, GrpcBodyFilter filter, GrpcPayloadJsonConverter converter) {
+        this(message, filter, converter, false);
     }
 
     /**
@@ -75,23 +77,23 @@ public class GrpcPayload {
      *
      * @param message message
      * @param filter body filter
-     * @param mapper message to JSON mapper
+     * @param converter message to JSON converter
      * @param deferToEncoder true if mapping should be left to whatever reads the body first (normally the encoder, when
      *                       the log statement is encoded), false if the message should be mapped by {@linkplain #prepareForWrite()}.
      */
 
-    public GrpcPayload(MessageOrBuilder message, GrpcBodyFilter filter, GrpcPayloadJsonMapper mapper, boolean deferToEncoder) {
+    public GrpcPayload(MessageOrBuilder message, GrpcBodyFilter filter, GrpcPayloadJsonConverter converter, boolean deferToEncoder) {
         // builders are mutable and not thread-safe, so take an immutable snapshot
         this.message = message instanceof Message.Builder builder ? builder.buildPartial() : message;
         this.filter = filter;
-        this.mapper = mapper;
+        this.converter = converter;
         this.deferToEncoder = deferToEncoder;
     }
 
     protected GrpcPayload(String body) {
         this.message = null;
         this.filter = null;
-        this.mapper = null;
+        this.converter = null;
         this.deferToEncoder = false;
         this.body = body;
         this.mapped = true;
@@ -131,7 +133,7 @@ public class GrpcPayload {
             synchronized (this) {
                 if (!mapped) {
                     try {
-                        body = mapper.map(message, filter);
+                        body = convertAndFilter(message);
                     } catch (Throwable e) {
                         if (!describeFailure) {
                             throw e;
@@ -145,6 +147,34 @@ public class GrpcPayload {
                 }
             }
         }
+    }
+
+    private String convertAndFilter(MessageOrBuilder message) throws InvalidProtocolBufferException {
+        if (message == null) {
+            return null;
+        }
+
+        String json;
+        try {
+            json = converter.convert(message);
+        } catch (InvalidProtocolBufferException e) {
+            throw e;
+        } catch (IOException e) {
+            throw new InvalidProtocolBufferException(e);
+        }
+        if (json == null) {
+            return null;
+        }
+
+        CharSequence filtered = filter.filterBody((CharSequence) json);
+        if (filtered == null) {
+            return "\"Unable to format message\"";
+        }
+        if (filtered.length() <= 2) {
+            // i.e. "{}"
+            return null;
+        }
+        return filtered.toString();
     }
 
     /**
@@ -186,7 +216,7 @@ public class GrpcPayload {
     }
 
     protected String getUnableToMapMessage(Throwable e) {
-        // the mapper's size checks do not cover this description, so keep it short
+        // the converter's size checks do not cover this description, so keep it short
         String description = e.getMessage();
         if (description == null) {
             description = e.getClass().getName();

@@ -1,6 +1,5 @@
 package no.entur.logging.cloud.rr.grpc;
 
-import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.MessageOrBuilder;
 import com.google.protobuf.util.JsonFormat;
 import io.grpc.ManagedChannel;
@@ -8,13 +7,12 @@ import io.grpc.ManagedChannelBuilder;
 import io.grpc.Server;
 import io.grpc.ServerBuilder;
 import net.logstash.logback.marker.LogstashMarker;
-import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilter;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcClientLoggingFilters;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcServerLoggingFilters;
-import no.entur.logging.cloud.rr.grpc.mapper.DefaultGrpcPayloadJsonMapper;
+import no.entur.logging.cloud.rr.grpc.mapper.JsonFormatGrpcPayloadJsonConverter;
 import no.entur.logging.cloud.rr.grpc.mapper.DefaultMetadataJsonMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.GrpcMetadataJsonMapper;
-import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonMapper;
+import no.entur.logging.cloud.rr.grpc.mapper.GrpcPayloadJsonConverter;
 import no.entur.logging.cloud.rr.grpc.mapper.JsonPrinterFactory;
 import no.entur.logging.cloud.rr.grpc.mapper.JsonPrinterStatusMapper;
 import no.entur.logging.cloud.rr.grpc.mapper.TypeRegistryFactory;
@@ -31,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.core.json.JsonFactory;
 
+import java.io.IOException;
 import java.io.StringWriter;
 import java.util.HashMap;
 import java.util.List;
@@ -96,7 +95,7 @@ public class DeferredBodyMappingTest {
 	@Test
 	public void mapsTooLargeBodiesRightAway() throws Exception {
 		// messages larger than the max binary size are only described, so they are mapped (and released) right away
-		call(true, new DefaultGrpcPayloadJsonMapper(printer, AbstractGrpcTest.DEFAULT_JSON_MESSAGE_SIZE, 1));
+		call(true, new JsonFormatGrpcPayloadJsonConverter(printer, AbstractGrpcTest.DEFAULT_JSON_MESSAGE_SIZE, 1));
 
 		assertThat(mapCount.get()).isEqualTo(4);
 		for (GrpcRequest request : sink.requests) {
@@ -112,7 +111,7 @@ public class DeferredBodyMappingTest {
 	@Test
 	public void mapsBodiesRightAwayIfDeferrableCheckFails() throws Exception {
 		// a failing check does not fail the call, the body is mapped right away instead
-		call(true, new DefaultGrpcPayloadJsonMapper(printer, AbstractGrpcTest.DEFAULT_JSON_MESSAGE_SIZE, AbstractGrpcTest.DEFAULT_BINARY_MESSAGE_SIZE) {
+		call(true, new JsonFormatGrpcPayloadJsonConverter(printer, AbstractGrpcTest.DEFAULT_JSON_MESSAGE_SIZE, AbstractGrpcTest.DEFAULT_BINARY_MESSAGE_SIZE) {
 			@Override
 			public boolean isDeferrable(MessageOrBuilder m) {
 				throw new IllegalStateException("Unable to check message");
@@ -131,10 +130,10 @@ public class DeferredBodyMappingTest {
 	}
 
 	@Test
-	public void mapsBodiesRightAwayForMappersWhichDoNotImplementIsDeferrable() throws Exception {
-		// i.e. a custom mapper which only implements map(..), so that it does not retain messages of unbounded size
-		DefaultGrpcPayloadJsonMapper defaultMapper = new DefaultGrpcPayloadJsonMapper(printer, AbstractGrpcTest.DEFAULT_JSON_MESSAGE_SIZE, AbstractGrpcTest.DEFAULT_BINARY_MESSAGE_SIZE);
-		GrpcPayloadJsonMapper custom = defaultMapper::map;
+	public void mapsBodiesRightAwayForConvertersWhichDoNotImplementIsDeferrable() throws Exception {
+		// i.e. a custom converter which only implements convert(..), so that it does not retain messages of unbounded size
+		JsonFormatGrpcPayloadJsonConverter defaultConverter = new JsonFormatGrpcPayloadJsonConverter(printer, AbstractGrpcTest.DEFAULT_JSON_MESSAGE_SIZE, AbstractGrpcTest.DEFAULT_BINARY_MESSAGE_SIZE);
+		GrpcPayloadJsonConverter custom = defaultConverter::convert;
 		call(true, custom);
 
 		assertThat(mapCount.get()).isEqualTo(4);
@@ -272,20 +271,20 @@ public class DeferredBodyMappingTest {
 	}
 
 	private void call(boolean deferredBodyMapping, boolean deferBodyMappingToEncoder) throws Exception {
-		call(deferredBodyMapping, deferBodyMappingToEncoder, new DefaultGrpcPayloadJsonMapper(printer, AbstractGrpcTest.DEFAULT_JSON_MESSAGE_SIZE, AbstractGrpcTest.DEFAULT_BINARY_MESSAGE_SIZE));
+		call(deferredBodyMapping, deferBodyMappingToEncoder, new JsonFormatGrpcPayloadJsonConverter(printer, AbstractGrpcTest.DEFAULT_JSON_MESSAGE_SIZE, AbstractGrpcTest.DEFAULT_BINARY_MESSAGE_SIZE));
 	}
 
-	private void call(boolean deferredBodyMapping, GrpcPayloadJsonMapper delegate) throws Exception {
+	private void call(boolean deferredBodyMapping, GrpcPayloadJsonConverter delegate) throws Exception {
 		call(deferredBodyMapping, false, delegate);
 	}
 
-	private void call(boolean deferredBodyMapping, boolean deferBodyMappingToEncoder, GrpcPayloadJsonMapper delegate) throws Exception {
-		GrpcPayloadJsonMapper payloadJsonMapper = new GrpcPayloadJsonMapper() {
+	private void call(boolean deferredBodyMapping, boolean deferBodyMappingToEncoder, GrpcPayloadJsonConverter delegate) throws Exception {
+		GrpcPayloadJsonConverter payloadConverter = new GrpcPayloadJsonConverter() {
 			@Override
-			public String map(MessageOrBuilder m, GrpcBodyFilter filter) throws InvalidProtocolBufferException {
+			public String convert(MessageOrBuilder m) throws IOException {
 				mapCount.incrementAndGet();
 				mappingThreads.add(Thread.currentThread());
-				return delegate.map(m, filter);
+				return delegate.convert(m);
 			}
 
 			@Override
@@ -296,7 +295,7 @@ public class DeferredBodyMappingTest {
 		GrpcMetadataJsonMapper metadataJsonMapper = new DefaultMetadataJsonMapper(new JsonPrinterStatusMapper(printer), new HashMap<>());
 
 		GrpcLoggingServerInterceptor serverInterceptor = GrpcLoggingServerInterceptor.newBuilder()
-				.withPayloadJsonMapper(payloadJsonMapper)
+				.withPayloadConverter(payloadConverter)
 				.withMetadataJsonMapper(metadataJsonMapper)
 				.withSink(sink)
 				.withFilters(GrpcServerLoggingFilters.classic())
@@ -305,7 +304,7 @@ public class DeferredBodyMappingTest {
 				.build();
 
 		GrpcLoggingClientInterceptor clientInterceptor = GrpcLoggingClientInterceptor.newBuilder()
-				.withPayloadJsonMapper(payloadJsonMapper)
+				.withPayloadConverter(payloadConverter)
 				.withMetadataJsonMapper(metadataJsonMapper)
 				.withSink(sink)
 				.withFilters(GrpcClientLoggingFilters.classic())

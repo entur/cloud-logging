@@ -206,7 +206,7 @@ entur.logging.request-response.grpc.defer-body-mapping-to-encoder=true
 The body is then converted when the log statement is encoded, which with the starters' appender setup is on the async appender's (single) worker thread. This takes the protobuf-to-JSON conversion off the thread which handles the call. The interceptors keep a reference to the protobuf message until then; see [on-demand logging](#optional-on-demand-logging) for why that is safe. Each body is converted at most once. Capacity is not a concern: one thread converts roughly 200 MB of JSON per second (about 5 µs per KB for typical messages, measured on a developer machine), far more than the log pipeline can ship.
 
 > [!NOTE]
-> Whenever bodies are converted later (with on-demand logging, or with `defer-body-mapping-to-encoder=true`), a custom `GrpcPayloadJsonMapper` or body filter
+> Whenever bodies are converted later (with on-demand logging, or with `defer-body-mapping-to-encoder=true`), a custom `GrpcPayloadJsonConverter` or body filter
 > * might run on another thread than the one which handles the call, so it must not depend on that thread's state, such as the MDC, the gRPC `Context` or other ThreadLocals.
 > * must not log while it converts a body. With `defer-body-mapping-to-encoder=true` it runs on the async appender's worker thread, which is the only thread emptying the log queue; logging there while the queue is full would make the worker wait forever for space, and soon every thread which logs would block too, i.e. the application would hang.
 
@@ -214,7 +214,7 @@ Also create your own beans for
 
  * `JsonFormat.TypeRegistry`
  * `GrpcStatusMapper`
-* `GrpcPayloadJsonMapper` (bodies are only converted later if it implements `isDeferrable(..)`; it must not log while it converts a body later, see the note above)
+* `GrpcPayloadJsonConverter` (bodies are only converted later if it implements `isDeferrable(..)`; it must not log while it converts a body later, see the note above)
 * `GrpcMetadataJsonMapper`
 * `GrpcServerLoggingFilters`
 * `GrpcClientLoggingFilters`
@@ -222,10 +222,10 @@ Also create your own beans for
 to further customize logging.
 
 #### Payload converter
-Request and response bodies are converted from protobuf to JSON using the standard protobuf converter (`JsonFormat`) by default.
+Request and response bodies are converted from protobuf to JSON by the `GrpcPayloadJsonConverter` bean. The default is
+`JsonFormatGrpcPayloadJsonConverter`, which uses the standard protobuf converter (`JsonFormat`). Create your own bean to replace it.
 
-Plug in your own `GrpcPayloadJsonConverter` per service and/or method in the `GrpcServerLoggingFilters` and `GrpcClientLoggingFilters` beans.
-Inject `JsonFormatGrpcPayloadJsonConverter` to use the standard converter for some of the services or methods:
+To use another converter for some of the services or methods only, configure it in the `GrpcServerLoggingFilters` and `GrpcClientLoggingFilters` beans:
 
 ```java
 @Bean
@@ -238,8 +238,8 @@ public GrpcServerLoggingFilters grpcServerLoggingFilters(JsonFormatGrpcPayloadJs
 }
 ```
 
-The most specific converter applies: method, service, then default. Use `defaultPayloadConverter(..)` to set the default for the server or client;
-otherwise the `GrpcPayloadJsonMapper` bean is used. `grpc-status-details` are always written by the `GrpcStatusMapper` bean.
+The most specific converter applies: method, service, then default. If such a converter is a bean, declare it using
+`@Bean(defaultCandidate = false)`, as it otherwise replaces the default converter. `grpc-status-details` are always written by the `GrpcStatusMapper` bean.
 
 A converter must be thread-safe and is responsible for limiting the size of the JSON. Implement `isDeferrable(..)` to let bodies be converted later, see the note above.
 
@@ -254,18 +254,13 @@ The filtering is performed by a `GrpcBodyFilter`, which gets the converted JSON,
 asked whether it supports the kinds of filtering which are defined (`GrpcBodyFilterCapability`), the converter first.
 
 > [!NOTE]
-> The included converter and body filters do not support this, so it requires your own `GrpcBodyFilter` or `GrpcPayloadJsonConverter`.
+> The included converter and body filter do not support this, so it requires your own `GrpcBodyFilter` or `GrpcPayloadJsonConverter`,
+> configured in the logging filters.
 
 ```java
-GrpcLogFilter classic = GrpcLogFilter.newBuilder()
-        .withRequest()
-        .withResponse()
-        .withRequestBodyFilter(new MyBodyFilter())
-        .withResponseBodyFilter(new MyBodyFilter())
-        .build();
-
 GrpcServerLoggingFilters.newBuilder()
-        .defaultFilter(classic)
+        .classicDefaultLogging()
+        .defaultBodyFilter(new MyBodyFilter()) // performs the filtering
         // all services; field names, at any depth
         .defaultRequestBodyFilter(filter -> filter.withAnonymizeKeys("password", "token"))
         // whole service; JSON paths
@@ -278,7 +273,7 @@ GrpcServerLoggingFilters.newBuilder()
 ```
 
 The most specific definition applies: method, service, then default. Definitions are not combined, so repeat what should still apply.
-The body filter is part of the `GrpcLogFilter`, so logging modes like `fullLoggingForService(..)` do not have one; use `loggingForService(..)` instead.
+Use `bodyFilterForService(..)` for another body filter per service and/or method. A body filter is always applied, also if no filtering is defined.
 
 Building the logging filters throws an exception (so the application does not start) if filtering is defined for logged bodies, but not
 supported by the converter or body filter, so that they are never logged unfiltered.
@@ -316,6 +311,17 @@ public class MyBodyFilter implements GrpcBodyFilter {
     }
 }
 ```
+
+#### Migrating from 8.x
+Applications which do not customize how bodies are converted or filtered are not affected.
+
+| 8.x | 9.x |
+| --- | --- |
+| `GrpcPayloadJsonMapper` | `GrpcPayloadJsonConverter`; implement `convert(message)`. The body filter is applied for you, afterwards |
+| `DefaultGrpcPayloadJsonMapper` | `JsonFormatGrpcPayloadJsonConverter`. Checks the size of the JSON before (not after) the body filter is applied |
+| `withPayloadJsonMapper(..)` on the interceptor builders | `withPayloadConverter(..)` |
+| `withRequestBodyFilter(..)` / `withResponseBodyFilter(..)` on `GrpcLogFilter` | `defaultBodyFilter(..)` / `bodyFilterForService(..)` on `GrpcServerLoggingFilters` / `GrpcClientLoggingFilters` |
+| `loggingForService(service, filter, methods..)` | `loggingForService(service, method, filter)`, with a single method or a `Set` of method names |
 
 ### Optional: On-demand logging
 This feature adjusts the log level for individual gRPC service requests, taking into account actual behaviour.

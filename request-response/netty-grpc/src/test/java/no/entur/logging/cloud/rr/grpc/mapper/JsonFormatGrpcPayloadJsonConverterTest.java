@@ -1,38 +1,106 @@
 package no.entur.logging.cloud.rr.grpc.mapper;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import com.google.protobuf.Any;
+import com.google.protobuf.ByteString;
+import com.google.protobuf.InvalidProtocolBufferException;
+import com.google.protobuf.Message;
 import com.google.protobuf.util.JsonFormat;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilterCapability;
 import no.entur.logging.cloud.rr.grpc.filter.GrpcBodyFilterDefinition;
-import no.entur.logging.cloud.rr.grpc.filter.NoneGrpcBodyFilter;
 import org.entur.oidc.grpc.test.GreetingRequest;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 
 import static com.google.common.truth.Truth.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+
+/**
+ * The converter might run on the async appender's worker thread, where logging could hang the application, so it must never log.
+ */
 
 public class JsonFormatGrpcPayloadJsonConverterTest {
 
-    private final JsonFormat.Printer printer = JsonPrinterFactory.createPrinter(false, TypeRegistryFactory.createDefaultTypeRegistry());
+    private final JsonFormatGrpcPayloadJsonConverter converter = new JsonFormatGrpcPayloadJsonConverter(
+            JsonFormat.printer().usingTypeRegistry(JsonFormat.TypeRegistry.getEmptyTypeRegistry()), 1000, 1000);
 
-    private final GrpcPayloadJsonConverter converter = new JsonFormatGrpcPayloadJsonConverter(printer, 1024, 512);
+    private ListAppender<ILoggingEvent> appender;
+    private Logger root;
+    private Level rootLevel;
 
-    private final GreetingRequest request = GreetingRequest.newBuilder().setMessage("secret").setReturnMessageSize(5).build();
-    private final GreetingRequest tooLarge = GreetingRequest.newBuilder().setMessage("a".repeat(1024)).build();
+    @BeforeEach
+    public void captureLogging() {
+        root = ((LoggerContext) LoggerFactory.getILoggerFactory()).getLogger(Logger.ROOT_LOGGER_NAME);
+        rootLevel = root.getLevel();
+        root.setLevel(Level.ALL);
+        appender = new ListAppender<>();
+        appender.setContext(root.getLoggerContext());
+        appender.start();
+        root.addAppender(appender);
+    }
 
-    @Test
-    public void testConvert() throws Exception {
-        assertThat(converter.convert(request)).isEqualTo(printer.print(request));
-        assertThat(converter.convert(tooLarge)).isEqualTo("\"Omitted binary message size " + tooLarge.getSerializedSize() + "\"");
+    @AfterEach
+    public void restoreLogging() {
+        root.detachAppender(appender);
+        root.setLevel(rootLevel);
     }
 
     @Test
-    public void testIsDeferrable() {
-        assertThat(converter.isDeferrable(request)).isTrue();
-        assertThat(converter.isDeferrable(tooLarge)).isFalse();
+    public void doesNotLogWhenConversionFails() {
+        // the type of an Any must be in the type registry
+        Any unknownType = Any.newBuilder().setTypeUrl("type.googleapis.com/unknown.Type").setValue(ByteString.copyFromUtf8("x")).build();
+
+        assertThrows(InvalidProtocolBufferException.class, () -> converter.convert(unknownType));
+
+        assertThat(appender.list).isEmpty();
     }
 
     @Test
-    public void testFilteringIsNotSupported() {
+    public void doesNotLogWhenMessageIsTooLarge() throws Exception {
+        GreetingRequest large = GreetingRequest.newBuilder().setMessage("x".repeat(2000)).build();
+
+        // too large as binary
+        assertThat(converter.convert(large)).contains("Omitted binary message size");
+
+        // too large as JSON
+        JsonFormatGrpcPayloadJsonConverter jsonLimited = new JsonFormatGrpcPayloadJsonConverter(JsonFormat.printer(), 16, 10_000);
+        assertThat(jsonLimited.convert(large)).contains("Omitted JSON message size");
+        assertThat(jsonLimited.convert(large)).contains("Omitted binary message size");
+
+        assertThat(appender.list).isEmpty();
+    }
+
+    @Test
+    public void defersOnlyMessagesOfBoundedSize() {
+        assertThat(converter.isDeferrable(GreetingRequest.newBuilder().setMessage("small").build())).isTrue();
+        assertThat(converter.isDeferrable(GreetingRequest.newBuilder().setMessage("x".repeat(2000)).build())).isFalse();
+
+        // size cannot be bounded
+        assertThat(converter.isDeferrable(mock(Message.class))).isFalse();
+    }
+
+    @Test
+    public void convertsUsingJsonFormat() throws Exception {
+        GreetingRequest request = GreetingRequest.newBuilder().setMessage("Hello").setReturnMessageSize(5).build();
+
+        assertThat(converter.convert(request)).isEqualTo(JsonFormat.printer().print(request));
+        assertThat(converter.convert(request.toBuilder())).isEqualTo(JsonFormat.printer().print(request));
+    }
+
+    @Test
+    public void doesNotFilter() {
         for (GrpcBodyFilterCapability capability : GrpcBodyFilterCapability.values()) {
             assertThat(converter.supports(capability)).isFalse();
         }
@@ -40,14 +108,21 @@ public class JsonFormatGrpcPayloadJsonConverterTest {
     }
 
     @Test
-    public void testMapper() throws Exception {
-        GrpcPayloadJsonMapper mapper = new ConverterGrpcPayloadJsonMapper(converter);
+    public void doesNotUseSlf4jLogbackOrDevOpsLogger() throws IOException {
+        for (Field field : JsonFormatGrpcPayloadJsonConverter.class.getDeclaredFields()) {
+            assertThat(field.getType().getName()).doesNotContain("slf4j");
+            assertThat(field.getType().getName()).doesNotContain("logback");
+            assertThat(field.getType().getName()).doesNotContain("DevOpsLogger");
+        }
 
-        // the body filter is applied to the converted JSON
-        assertThat(mapper.map(request, body -> body.replace("secret", "body filter"))).isEqualTo("{\"message\":\"body filter\",\"returnMessageSize\":\"5\"}");
-        assertThat(mapper.map(GreetingRequest.getDefaultInstance(), NoneGrpcBodyFilter.getInstance())).isNull();
-        assertThat(mapper.map(null, NoneGrpcBodyFilter.getInstance())).isNull();
-        assertThat(mapper.isDeferrable(request)).isTrue();
-        assertThat(mapper.isDeferrable(tooLarge)).isFalse();
+        // no reference to the logger factory (or any other logging class) anywhere in the class, including method bodies
+        String className = JsonFormatGrpcPayloadJsonConverter.class.getName().replace('.', '/') + ".class";
+        try (InputStream in = JsonFormatGrpcPayloadJsonConverter.class.getClassLoader().getResourceAsStream(className)) {
+            String bytecode = new String(in.readAllBytes(), StandardCharsets.ISO_8859_1);
+            assertThat(bytecode).doesNotContain("org/slf4j");
+            assertThat(bytecode).doesNotContain("ch/qos/logback");
+            assertThat(bytecode).doesNotContain("DevOpsLogger");
+            assertThat(bytecode).doesNotContain("no/entur/logging/cloud/api");
+        }
     }
 }
